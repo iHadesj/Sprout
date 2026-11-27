@@ -9,7 +9,7 @@ import { Color, IcosahedronGeometry, Vector3, type BufferGeometry } from 'three'
 import { RIG } from './fawnMotion'
 import { MeshBuilder } from './meshBuilder'
 import { clamp, hashString, lerp, rng } from './random'
-import { ramp } from './treeGeometry'
+import { gem, ramp, tube } from './treeGeometry'
 
 const TAU = Math.PI * 2
 const X = new Vector3(1, 0, 0)
@@ -170,7 +170,7 @@ export const FACE = {
   earLength: 0.096,
 }
 
-function head(): BufferGeometry {
+function head(festive = false): BufferGeometry {
   const b = new MeshBuilder(rng(hashString('cervinho:cabeça')), 0.04)
   const rings = HEAD.map(([z, y, rx, ry]) => ring(new Vector3(0, y, z), X, Y, rx, ry, 12))
   skin(
@@ -184,6 +184,19 @@ function head(): BufferGeometry {
     },
     [new Vector3(0, 0.034, -0.046), new Vector3(0, 0.0135, 0.1075)],
   )
+  if (festive) {
+    const horn = hex('#73422b', '#d5aa71', '#f4d29e')
+    for (const side of [-1, 1]) {
+      const points = [[0.021, 0.072, 0.025], [0.032, 0.135, 0.022], [0.055, 0.192, 0.006], [0.083, 0.232, 0.021]]
+        .map(([x, y, z]) => new Vector3(side * x, y, z))
+      tube(b, points, (f) => lerp(0.013, 0.002, f), 6, (f) => ramp(horn, f))
+      for (const i of [1, 2]) {
+        const tip = points[i].clone().add(new Vector3(-side * 0.011, 0.038, 0.032))
+        tube(b, [points[i], tip], (f) => lerp(0.007, 0.001, f), 5, (f) => ramp(horn, f))
+      }
+    }
+    gem(b, new Vector3(0, 0.016, 0.104), 0.022, hex('#972438', '#e53d42', '#ff8971'))
+  }
   // pelo mais claro em volta dos olhos
   for (const side of [1, -1]) {
     const center = new Vector3(FACE.eye.x * side, FACE.eye.y, FACE.eye.z)
@@ -308,6 +321,26 @@ export interface FawnParts {
 }
 
 let cache: FawnParts | null = null
+let reindeerHead: BufferGeometry | undefined
+let collar: BufferGeometry | undefined
+
+export function christmasCollar(): BufferGeometry {
+  if (collar) return collar
+  const b = new MeshBuilder(rng(37), 0.035)
+  const ribbon = hex('#8e2033', '#ce3840', '#ef6860')
+  const band = [0.014, 0.018, 0.035, 0.039].map((y, i) => {
+    const bevel = i === 0 || i === 3 ? 0.002 : 0
+    return ring(new Vector3(0, y, 0), X, Z, 0.047 - bevel, 0.051 - bevel, 12)
+  })
+  skin(b, band, (row) => ribbon[row === 0 ? 0 : row === 3 ? 2 : 1])
+  gem(b, new Vector3(0, 0.009, 0.051), 0.018, hex('#af782a', '#f1bb49', '#ffeab0'))
+  collar = b.build()
+  return collar
+}
+
+export function christmasHead(): BufferGeometry {
+  return reindeerHead ??= head(true)
+}
 
 /** As partes do cervinho (feitas uma vez e guardadas: são sempre iguais). */
 export function fawnParts(): FawnParts {

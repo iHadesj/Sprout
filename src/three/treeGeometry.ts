@@ -39,6 +39,8 @@ const BIRCH_BARK = hex('#2f2a25', '#d9d3c7', '#f1ede4')
 /** neve nas copas: azulada na sombra, branca no alto */
 export const SNOW = hex('#b9cbdc', '#e3ecf4', '#ffffff')
 const SOIL = hex('#6b4c33', '#93704d')
+const GOLD = hex('#b56d21', '#f4ba42', '#fff0aa')
+const CRANBERRY = hex('#872939', '#d53e42', '#fa8b72')
 const SEED = hex('#7d5530', '#b88752', '#dcb27a')
 export const STEM = hex('#2f5a33', '#6fa253')
 
@@ -185,6 +187,7 @@ function pineTree(b: MeshBuilder, look: Look, growth: number, t: number, accent:
     hems.push(skirt(b, new Vector3(0, y0, 0), radius, h, hi ? 8 : 6, turn + i * GOLDEN, colors, 0.15 + k * 0.35))
     // abeto: cada andar com uma capa de neve por cima (menor, mais alta: a barra verde aparece)
     if (fir) skirt(b, new Vector3(0, y0 + h * 0.38, 0), radius * 0.8, h * 0.7, hi ? 8 : 6, turn + i * GOLDEN, SNOW, 0.35 + k * 0.4)
+    if (fir && i === tiers - 1) starTopper(b, y0 + h * 1.08, R * 0.41)
   }
 
   if (growth >= 10) {
@@ -192,9 +195,25 @@ function pineTree(b: MeshBuilder, look: Look, growth: number, t: number, accent:
     for (const [n, hem] of hems.slice(0, 3).entries()) {
       hem.forEach((tip, i) => {
         if ((i + n) % 2 !== 0 || (!hi && i % 4 !== 0)) return
-        gem(b, tip.clone().add(new Vector3(0, -0.035, 0)), 0.03, [accent.deep, accent.base, accent.tip])
+        const ornament = fir ? ((i + n) % 4 === 0 ? GOLD : CRANBERRY) : [accent.deep, accent.base, accent.tip]
+        gem(b, tip.clone().add(new Vector3(0, -0.035, 0)), fir ? 0.044 : 0.03, ornament)
       })
     }
+  }
+}
+
+/** Duas faces abauladas dão espessura à estrela quando a ilha gira. */
+function starTopper(b: MeshBuilder, tip: number, radius: number) {
+  const y = tip + radius * 0.55
+  const outline = Array.from({ length: 10 }, (_, i) => {
+    const angle = i * TAU / 10
+    const r = i % 2 === 0 ? radius : radius * 0.45
+    return new Vector3(Math.sin(angle) * r, y + Math.cos(angle) * r, 0)
+  })
+  for (const side of [-1, 1]) {
+    const normal = new Vector3(0, 0, side)
+    const center = new Vector3(0, y, radius * 0.38 * side)
+    outline.forEach((p, i) => b.triangleFacing(center, p, outline[(i + 1) % 10], normal, GOLD[2], GOLD[i % 2], GOLD[(i + 1) % 2]))
   }
 }
 

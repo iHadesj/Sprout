@@ -94,7 +94,7 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 
  */
 function framing(width: number, height: number) {
   const tanV = Math.tan(((FOV / 2) * Math.PI) / 180)
-  const available = Math.max(110, skyHeight(height) - SKY.top - 4)
+  const available = Math.max(80, skyHeight(width, height) - SKY.top - 4)
   const byHeight = (SUBJECT.top - SUBJECT.bottom) / ((available / height) * 2 * tanV)
   const usableWidth = Math.min(width - 32, 760)
   const byWidth = ISLAND_WIDTH / ((usableWidth / width) * 2 * tanV * (width / height))

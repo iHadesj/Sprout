@@ -24,6 +24,7 @@ import {
   screenVariants,
   shake,
   skyCss,
+  notebookSkyCss,
   successDuration,
   TIMING,
   wordmarkVariants,
@@ -125,7 +126,7 @@ export function AuthLayout() {
   const fallback = <StaticSprout onShow={showScene} />
 
   return (
-    <motion.main className={styles.screen} style={{ '--sky': skyCss } as CSSProperties} variants={screenVariants} initial="hidden" animate="show">
+    <motion.main className={styles.screen} style={{ '--regular-sky': skyCss, '--notebook-sky': notebookSkyCss } as CSSProperties} variants={screenVariants} initial="hidden" animate="show">
       <motion.div className={styles.scene} variants={canvasVariants} initial="hidden" animate={leaving ? 'leaving' : sceneReady ? 'show' : 'hidden'}>
         <ErrorBoundary fallback={fallback}>
           <Suspense fallback={null}>

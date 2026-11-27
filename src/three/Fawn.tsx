@@ -12,7 +12,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react
 import { useFrame, useThree } from '@react-three/fiber'
 import { Group, Quaternion, Vector3 } from 'three'
 import type { FacetMaterial } from './facetMaterial'
-import { FACE, fawnParts } from './fawnGeometry'
+import { christmasCollar, christmasHead, FACE, fawnParts } from './fawnGeometry'
 import { fawnMoment, fleePath, HIDDEN_PAST, lerpAngle, RIG, settle, wrapAngle, type FawnPlan, type FawnPose, type FleePath, type LegPose, type Vec2 } from './fawnMotion'
 import type { IslandShape } from './islandGeometry'
 import { clamp, lerp } from './random'
@@ -32,6 +32,7 @@ export interface FawnHandle {
 }
 
 interface FawnModelProps {
+  snowy?: boolean
   ref: Ref<FawnHandle>
   material: FacetMaterial
   eyeMaterial: FacetMaterial
@@ -46,7 +47,7 @@ function earAngles(state: number): [number, number, number] {
 }
 
 /** O boneco: as partes do cervinho penduradas umas nas outras, cada uma na sua articulação. */
-export function FawnModel({ ref, material, eyeMaterial }: FawnModelProps) {
+export function FawnModel({ ref, material, eyeMaterial, snowy }: FawnModelProps) {
   const parts = fawnParts()
   const root = useRef<Group>(null)
   const body = useRef<Group>(null)
@@ -131,10 +132,11 @@ export function FawnModel({ ref, material, eyeMaterial }: FawnModelProps) {
           </group>
           <group ref={neckBase} position={[0, RIG.neck.y, RIG.neck.z]}>
             <mesh geometry={parts.neckBase} material={material} castShadow />
+            {snowy && <mesh geometry={christmasCollar()} material={material} castShadow />}
             <group ref={neckTop} position={[0, RIG.neck.base, 0]}>
               <mesh geometry={parts.neckTop} material={material} castShadow />
               <group ref={head} position={[0, RIG.neck.top, 0]}>
-                <mesh geometry={parts.head} material={material} castShadow />
+                <mesh geometry={snowy ? christmasHead() : parts.head} material={material} castShadow />
                 {[1, -1].map((side, i) => (
                   <group key={side}>
                     <group position={[FACE.ear.x * side, FACE.ear.y, FACE.ear.z]} ref={(g) => void (ears.current[i] = g)}>
@@ -160,6 +162,7 @@ export function FawnModel({ ref, material, eyeMaterial }: FawnModelProps) {
 }
 
 interface FawnProps {
+  snowy: boolean
   plan: FawnPlan
   /** onde está a árvore velha */
   tree: Vec2
@@ -168,7 +171,7 @@ interface FawnProps {
   onDone: () => void
 }
 
-export function Fawn({ plan, tree, heightAt, onDone }: FawnProps) {
+export function Fawn({ plan, tree, heightAt, onDone, snowy }: FawnProps) {
   const model = useRef<FawnHandle>(null)
   const { plane, coat, eye } = useFawnMaterials()
   const camera = useThree((s) => s.camera)
@@ -249,5 +252,5 @@ export function Fawn({ plan, tree, heightAt, onDone }: FawnProps) {
     model.current?.apply(now.pose, s.look)
   })
 
-  return <FawnModel ref={model} material={coat} eyeMaterial={eye} />
+  return <FawnModel ref={model} material={coat} eyeMaterial={eye} snowy={snowy} />
 }

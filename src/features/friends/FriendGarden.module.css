@@ -257,3 +257,13 @@
     translate: 0 16px;
   }
 }
+
+@media (min-width: 760px) and (max-height: 900px) {
+  .stageWrap {
+    height: clamp(200px, 38vh, 330px);
+  }
+
+  .page {
+    padding-bottom: 32px;
+  }
+}

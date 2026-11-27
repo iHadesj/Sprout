@@ -9,6 +9,7 @@ import type { FacetMaterial } from './facetMaterial'
 import { BIOME_COLORS, type IslandShape, type Spot } from './islandGeometry'
 import { MeshBuilder } from './meshBuilder'
 import { rng } from './random'
+import { gem } from './treeGeometry'
 import type { SceneMaterials } from './useSceneMaterials'
 
 interface GrassProps {
@@ -132,14 +133,39 @@ function driftGeometry(): BufferGeometry {
   const outer: Vector3[] = []
   const mid: Vector3[] = []
   for (let i = 0; i <= sides; i++) {
-    const a = (i / sides) * TAU
+    const a = -(i / sides) * TAU
     const j = i === sides ? 0 : i
-    const r = 0.22 * (0.85 + ((j * 7919) % 13) / 40)
-    outer.push(new Vector3(Math.cos(a) * r, -0.005, Math.sin(a) * r))
-    mid.push(new Vector3(Math.cos(a + 0.3) * r * 0.6, 0.05 + ((j * 31) % 5) * 0.004, Math.sin(a + 0.3) * r * 0.6))
+    const r = 0.32 * (0.85 + ((j * 7919) % 13) / 40)
+    outer.push(new Vector3(Math.cos(a) * r * 1.25, -0.06, Math.sin(a) * r))
+    mid.push(new Vector3(Math.cos(a + 0.3) * r * 0.75, 0.09 + ((j * 31) % 5) * 0.006, Math.sin(a + 0.3) * r * 0.6))
   }
   b.grid([outer, mid], (row) => (row === 0 ? new Color('#d4e0ec') : new Color('#eef4f9')))
-  b.fan(new Vector3(0.02, 0.075, -0.01), mid, new Color('#ffffff'), new Color('#eef4f9'), 0, false)
+  b.fan(new Vector3(0.04, 0.155, -0.01), mid, new Color('#ffffff'), new Color('#eef4f9'), 0, false)
+  return b.build()
+}
+
+/** Azevinho baixo: folhas dobradas, com as bagas acima da neve. */
+function hollyGeometry() {
+  const b = new MeshBuilder(rng(29), 0.04)
+  const dark = new Color('#16473e')
+  const light = new Color('#48846a')
+  const base = new Vector3(0, 0.025, 0)
+  for (let i = 0; i < 6; i++) {
+    const angle = i * TAU / 6
+    const outward = new Vector3(Math.cos(angle), 0, Math.sin(angle))
+    const across = new Vector3(-outward.z, 0, outward.x)
+    const mid = base.clone().addScaledVector(outward, 0.1).setY(0.12)
+    const tip = base.clone().addScaledVector(outward, 0.21).setY(0.145 + 0.035 * (i % 2))
+    for (const side of [-1, 1]) {
+      const edge = mid.clone().addScaledVector(across, side * 0.047).setY(0.09)
+      b.triangleFacing(base, edge, mid, new Vector3(0, 1, 0), dark, light, dark)
+      b.triangleFacing(mid, edge, tip, new Vector3(0, 1, 0), dark, light, light)
+    }
+  }
+  const berries = ['#962b3c', '#d84148', '#f57c67'].map((color) => new Color(color))
+  for (const [x, y, z] of [[0, 0.11, 0.045], [-0.042, 0.12, -0.014], [0.035, 0.14, -0.018]]) {
+    gem(b, new Vector3(x, y, z), 0.045, berries)
+  }
   return b.build()
 }
 
@@ -180,10 +206,10 @@ export function Grass({ radius, biome, color, seed, spots, heightAt, materials }
   useEffect(() => () => tuft.dispose(), [tuft])
   useEffect(() => () => flower.dispose(), [flower])
 
-  const density = biome === 'neve' ? 4 : 8
+  const tuftCount = biome === 'neve' ? 8 + radius * radius : 40 + 8 * radius * radius
   const tufts = useMemo(
-    () => scatter(Math.round(40 + density * radius * radius), radius * 0.93, seed, spots, 0.3, heightAt),
-    [radius, seed, spots, density, heightAt],
+    () => scatter(Math.round(tuftCount), radius * 0.93, seed, spots, 0.3, heightAt),
+    [radius, seed, spots, tuftCount, heightAt],
   )
   const flowers = useMemo(
     () => scatter(Math.round(4 + radius * 2.5), radius * 0.86, seed + 1, spots, 0.45, heightAt),
@@ -209,12 +235,13 @@ export function Grass({ radius, biome, color, seed, spots, heightAt, materials }
 
 /** Neve: montinhos e as três flores de neve, cada uma espalhada do seu jeito. */
 function SnowExtras({ radius, color, seed, spots, heightAt, materials }: Omit<GrassProps, 'biome'>) {
-  const geometries = useMemo(() => ({ drift: driftGeometry(), edelweiss: edelweissGeometry(), snowdrop: snowdropGeometry() }), [])
+  const geometries = useMemo(() => ({ drift: driftGeometry(), edelweiss: edelweissGeometry(), snowdrop: snowdropGeometry(), holly: hollyGeometry() }), [])
   const crocus = useMemo(() => crocusGeometry(color), [color])
   useEffect(() => () => Object.values(geometries).forEach((g) => g.dispose()), [geometries])
   useEffect(() => () => crocus.dispose(), [crocus])
 
   const drifts = useMemo(() => scatter(Math.round(6 + radius * 2.2), radius * 0.9, seed + 5, spots, 0.42, heightAt), [radius, seed, spots, heightAt])
+  const holly = useMemo(() => scatter(Math.round(2 + radius), radius * 0.83, seed + 9, spots, 0.48, heightAt), [radius, seed, spots, heightAt])
   const edelweiss = useMemo(() => scatter(Math.round(3 + radius * 1.4), radius * 0.86, seed + 1, spots, 0.4, heightAt), [radius, seed, spots, heightAt])
   const snowdrops = useMemo(() => scatter(Math.round(3 + radius * 1.6), radius * 0.86, seed + 2, spots, 0.38, heightAt), [radius, seed, spots, heightAt])
   const crocuses = useMemo(() => scatter(Math.round(2 + radius), radius * 0.8, seed + 3, spots, 0.4, heightAt), [radius, seed, spots, heightAt])
@@ -222,6 +249,7 @@ function SnowExtras({ radius, color, seed, spots, heightAt, materials }: Omit<Gr
   return (
     <>
       <Instances geometry={geometries.drift} material={materials.plant} matrices={drifts} name="snow-drifts" />
+      <Instances geometry={geometries.holly} material={materials.plant} matrices={holly} name="snow-holly" />
       <Instances geometry={geometries.edelweiss} material={materials.plant} matrices={edelweiss} name="snow-edelweiss" />
       <Instances geometry={geometries.snowdrop} material={materials.plant} matrices={snowdrops} name="snow-snowdrops" />
       <Instances geometry={crocus} material={materials.plant} matrices={crocuses} name="snow-crocus" />

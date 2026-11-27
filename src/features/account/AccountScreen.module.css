@@ -158,3 +158,18 @@
   font-size: 14px;
   font-style: italic;
 }
+
+@media (min-width: 760px) and (max-height: 900px) {
+  .page {
+    gap: 22px;
+    padding: 14px 0 32px;
+  }
+
+  .identity h1 {
+    font-size: clamp(24px, calc(100cqi / (var(--chars) * 0.52)), 46px);
+  }
+
+  .form {
+    gap: 14px;
+  }
+}

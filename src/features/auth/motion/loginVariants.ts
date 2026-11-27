@@ -51,12 +51,15 @@ export function successDuration(reduced: boolean) {
  * (variável --sky) e a cena 3D, pra enquadrar a ilha dentro dela.
  */
 export const SKY = { min: 190, vh: 0.42, max: 440, top: 56 }
+const notebookSky = { min: 148, vh: 0.28, max: 240 }
 
-export function skyHeight(viewportHeight: number) {
-  return Math.min(SKY.max, Math.max(SKY.min, viewportHeight * SKY.vh))
+export function skyHeight(width: number, height: number) {
+  const sky = width >= 760 && height <= 900 ? notebookSky : SKY
+  return Math.min(sky.max, Math.max(sky.min, height * sky.vh))
 }
 
 export const skyCss = `clamp(${SKY.min}px, ${SKY.vh * 100}svh, ${SKY.max}px)`
+export const notebookSkyCss = `clamp(${notebookSky.min}px, ${notebookSky.vh * 100}svh, ${notebookSky.max}px)`
 
 const ease = [0.2, 0.7, 0.2, 1] as const
 const softSpring: Transition = { type: 'spring', stiffness: 260, damping: 26 }

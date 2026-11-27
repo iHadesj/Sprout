@@ -390,3 +390,22 @@
     left: 66px;
   }
 }
+
+@media (min-width: 760px) and (max-height: 900px) {
+  .page {
+    gap: 22px;
+    padding: 14px 0 32px;
+  }
+
+  .tile:first-child .tileValue {
+    font-size: clamp(42px, 7vh, 60px);
+  }
+
+  .tile:nth-child(n + 2) {
+    margin-top: 8px;
+  }
+
+  .plot {
+    height: clamp(148px, 22vh, 185px);
+  }
+}

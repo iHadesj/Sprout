@@ -59,3 +59,13 @@
   background: var(--paper-deep);
   color: var(--ink);
 }
+
+@media (min-width: 760px) and (max-height: 900px) {
+  .sheet {
+    padding: 18px 24px 22px;
+  }
+
+  .header {
+    margin-bottom: 12px;
+  }
+}

@@ -197,7 +197,7 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
           <PetalBurst key={burst.id} burst={burst} onDone={removeBurst} />
         ))}
         {oldTree && <OldTree place={treePlace} heightAt={island.heightAt} material={materials.plant} motion={motion} snowy={biome === 'neve'} />}
-        {fawnPlan && <Fawn key={garden.id} plan={fawnPlan} tree={treePlace} heightAt={island.heightAt} onDone={endFawn} />}
+        {fawnPlan && <Fawn key={garden.id} plan={fawnPlan} tree={treePlace} heightAt={island.heightAt} onDone={endFawn} snowy={biome === 'neve'} />}
         {sealLevel > 0 && (
           <HonestySign level={sealLevel as 1 | 2 | 3} radius={radius} spots={spots} heightAt={island.heightAt} material={materials.island} />
         )}

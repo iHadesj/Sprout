@@ -94,3 +94,11 @@
 .danger:hover:not(:disabled) {
   background: #8b3524;
 }
+
+@media (min-width: 760px) and (max-height: 900px) {
+  .lg {
+    min-height: 46px;
+    padding: 10px 26px;
+    font-size: 18px;
+  }
+}

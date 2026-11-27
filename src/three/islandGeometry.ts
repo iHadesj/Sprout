@@ -26,7 +26,7 @@ export const BIOME_COLORS: Record<Biome, { top: [string, string]; rim: string; g
   campo: { top: ['#a6c77a', '#8fb767'], rim: '#6e9a4e', grass: ['#7aa458', '#c4dc98'] },
   cerrado: { top: ['#dcc584', '#cbb06a'], rim: '#a98e4b', grass: ['#b39648', '#ecd89c'] },
   // neve: branco frio (azulado nas faces de sombra), lábio de neve e capim seco furando
-  neve: { top: ['#f4f8fc', '#dde8f2'], rim: '#c3d3e1', grass: ['#8c8a5e', '#cfcba0'] },
+  neve: { top: ['#f8fbff', '#bed6e9'], rim: '#c3d3e1', grass: ['#8c8a5e', '#cfcba0'] },
 }
 
 /** Faixas de terra e rocha, de cima pra baixo (alternando, como estratos). */
@@ -48,6 +48,7 @@ export function buildIsland(radius: number, biome: Biome, gardenColor: string, s
   const random = rng(seed)
   const b = new MeshBuilder(random, 0.05)
   const palette = BIOME_COLORS[biome]
+  const snowy = biome === 'neve'
   const tint = new Color(gardenColor)
   // a cor do jardim tinge o chão de leve (na neve, quase nada: neve é branca)
   const grassColors = palette.top.map((c) => new Color(c).lerp(tint, biome === 'neve' ? 0.015 : 0.07))
@@ -71,17 +72,27 @@ export function buildIsland(radius: number, biome: Biome, gardenColor: string, s
       const angle = (i / SIDES) * TAU + k * (TAU / SIDES) * 0.4
       const r = ((radius * k) / rings) * outline(angle) * (outer ? rimJitter[i] : 1 + (random() - 0.5) * 0.08)
       // relevo: dá pra ver as facetas pela luz, não só pelo contorno
-      ring.push(new Vector3(Math.cos(angle) * r, outer ? -0.03 : (random() - 0.35) * 0.18, Math.sin(angle) * r))
+      const x = Math.cos(angle) * r
+      const z = Math.sin(angle) * r
+      const ground = outer ? -0.03 : (random() - 0.35) * 0.18
+      // Cristas largas na direção do vento. Plantas e cervo pousam no mesmo relevo.
+      const snowDepth = snowy ? 0.19 + 0.11 * Math.sin(x * 1.6 + z * 0.7 + phases[0]) + 0.06 * Math.cos(z * 2 + phases[1]) : 0
+      ring.push(new Vector3(x, ground + snowDepth, z))
     }
     top.push(ring)
   }
 
   const topTriangles: [Vector3, Vector3, Vector3][] = []
+  const snowColor = (p: Vector3) => grassColors[1].clone().lerp(grassColors[0], Math.min(1, Math.max(0, p.y * 3)))
   const topFace = (a: Vector3, c: Vector3, d: Vector3) => {
     topTriangles.push([a, c, d])
-    b.triangleFacing(a, c, d, up, pickGrass(), pickGrass(), pickGrass())
+    if (snowy) {
+      b.triangleFacing(a, c, d, up, snowColor(a), snowColor(c), snowColor(d))
+    } else {
+      b.triangleFacing(a, c, d, up, pickGrass(), pickGrass(), pickGrass())
+    }
   }
-  const center = new Vector3(0, 0.06, 0)
+  const center = new Vector3(0, snowy ? 0.24 : 0.06, 0)
   for (let i = 0; i < SIDES; i++) topFace(center, top[0][i], top[0][(i + 1) % SIDES])
   for (let k = 0; k < rings - 1; k++) {
     const inner = top[k]
@@ -109,7 +120,7 @@ export function buildIsland(radius: number, biome: Biome, gardenColor: string, s
   // estratos de rocha, cada um um degrau pra dentro, afinando até a ponta
   const layers = [
     { y: -0.12, scale: 1.035, jitter: 0.01, color: new Color(palette.rim) },
-    { y: -0.24, scale: 0.97, jitter: 0.02, color: new Color(palette.rim).lerp(EARTH[0], 0.7) },
+    { y: -0.24, scale: 0.97, jitter: 0.02, color: snowy ? new Color('#8eabc4') : new Color(palette.rim).lerp(EARTH[0], 0.7) },
     { y: -0.36, scale: 0.95, jitter: 0.03, color: EARTH[0] },
     { y: -0.75 * depth, scale: 0.88, jitter: 0.06, color: EARTH[1] },
     { y: -0.85 * depth, scale: 0.8, jitter: 0.04, color: EARTH[2] },
@@ -122,7 +133,8 @@ export function buildIsland(radius: number, biome: Biome, gardenColor: string, s
   layers.forEach((layer, index) => {
     const ring = rim.map((p) => {
       const s = layer.scale * (1 + (random() - 0.5) * layer.jitter * 2)
-      return new Vector3(p.x * s, layer.y + (index > 2 ? (random() - 0.5) * 0.12 : 0), p.z * s)
+      const lip = snowy && index < 2 ? 0.055 * Math.sin(p.x * 2 + p.z + phases[1]) : 0
+      return new Vector3(p.x * s, layer.y + lip + (index > 2 ? (random() - 0.5) * 0.12 : 0), p.z * s)
     })
     // a face de cima de cada faixa é um pouco mais clara: dá o volume de "degrau"
     const upper = layer.color.clone().offsetHSL(0, 0, 0.05)

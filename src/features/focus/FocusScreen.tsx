@@ -2,33 +2,38 @@
 // - pronto: só o botão "Começar foco" (vindo da página principal, começa sozinho); se já tem
 //   um foco rodando no servidor neste jardim e a página dele sumiu (iPhone recarregou a aba),
 //   retoma sozinho; se a outra página está viva, oferece "Continuar aqui";
-// - foco: uma etiqueta por cima da ilha em tela cheia, com o tempo e a régua de progresso;
-// - revisão: "Você focou de verdade?"; pausa: o resultado e o tempo de descanso;
+// - foco: uma etiqueta por cima da ilha em tela cheia, com o tempo e a régua de progresso, e
+//   (no Chrome/Edge) o "Relógio flutuante", uma janelinha por cima dos outros apps;
+// - revisão: "Você focou de verdade?"; pausa: o resultado, o tempo de descanso e a opção de pular a pausa;
 // - fim: o carimbo PERDIDA (desistiu) ou INVALIDADA (relógio mexido, tempo recusado).
 // A cena do jardim fica no GardenLayout, atrás desta ficha.
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { useLocation, useNavigate } from 'react-router'
 import { ArrowLeftIcon } from '../../components/icons/arrow-left'
 import { Ambience } from './Ambience'
+import { BreakPanel } from './BreakPanel'
 import { ArrowRightIcon } from '../../components/icons/arrow-right'
 import { PlayIcon } from '../../components/icons/play'
 import { Button, ButtonLink } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Stamp } from '../../components/Stamp'
 import { formatClock } from '../../lib/format'
+import { pictureInPictureSupported } from '../../lib/pictureInPicture'
 import { useNow } from '../../lib/useNow'
 import { useGardenContext } from '../gardens/gardenContext'
 import { GiveUpButton } from './GiveUpButton'
+import { FloatingTimer } from './FloatingTimer'
 import { END_REASON_TEXT } from './labels'
 import { PendingReview } from './PendingReview'
 import { useGardens } from '../gardens/queries'
 import { useActiveSession, usePendingReview } from './queries'
-import { ResultSummary } from './ResultSummary'
 import { ReviewScreen } from './ReviewScreen'
 import type { FocusRouteState } from './startFocus'
 import { TimerLabel } from './TimerLabel'
 import { canStart, remainingMs } from './timerMachine'
+import { useFloatingWindow } from './useFloatingWindow'
 import { useFocusSession } from './useFocusSession'
 import styles from './FocusScreen.module.css'
 
@@ -53,6 +58,7 @@ export function FocusScreen() {
   const waitMs = Math.max(0, timer.nextFocusAt - now)
   const location = useLocation()
   const navigate = useNavigate()
+  const floating = useFloatingWindow()
 
   const gardens = useGardens()
   // foco rodando no servidor que não é o desta aba: neste jardim (dá pra retomar aqui) ou em outro
@@ -142,6 +148,11 @@ export function FocusScreen() {
             <TimerLabel tone="focus" progress={remainingMs(timer) / timer.focusMs} label={formatClock(remainingMs(timer))} caption={`de ${garden.focus_minutes} min`} />
             <p className={styles.note}>Pode usar outros apps. Só não feche esta aba.</p>
             <Ambience />
+            {pictureInPictureSupported() && (
+              <Button variant="quiet" size="sm" onClick={floating.window ? floating.close : () => void floating.open()}>
+                {floating.window ? 'Fechar relógio flutuante' : 'Relógio flutuante'}
+              </Button>
+            )}
             <GiveUpButton onConfirm={focus.giveUp} />
           </motion.div>
         )}
@@ -170,18 +181,7 @@ export function FocusScreen() {
 
         {timer.phase === 'break' && (
           <motion.div key="break" className={styles.sheet} {...panel}>
-            {focus.result && <ResultSummary result={focus.result} />}
-            <div className={styles.breakBox}>
-              <TimerLabel
-                tone="break"
-                progress={remainingMs(timer) / timer.breakTotalMs}
-                label={formatClock(remainingMs(timer))}
-                caption={timer.breakTotalMs > timer.breakMs ? 'pausa longa' : 'pausa'}
-              />
-              <Button variant="secondary" icon={<ArrowRightIcon size={16} />} onClick={focus.skipBreak}>
-                Pular pausa
-              </Button>
-            </div>
+            <BreakPanel timer={timer} result={focus.result} onSkip={focus.skipBreak} />
           </motion.div>
         )}
 
@@ -198,6 +198,9 @@ export function FocusScreen() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* a janelinha flutuante: desenhada daqui, dentro da outra janela */}
+      {floating.window && createPortal(<FloatingTimer gardenName={garden.name} />, floating.window.document.body)}
 
       <Dialog open={focus.blocker.state === 'blocked'} title="Sair do foco?" onClose={() => focus.blocker.reset?.()}>
         <p className={styles.dialogText}>Sair agora conta como desistir: a árvore desta sessão morre.</p>

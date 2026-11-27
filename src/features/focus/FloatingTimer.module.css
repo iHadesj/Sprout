@@ -1,0 +1,78 @@
+/* janelinha flutuante: só o anel e o tempo, no papel; tudo pelo tamanho da janela (vmin),
+   porque a pessoa pode esticar ou encolher ela */
+.pip {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 100vh;
+  padding: 6vmin;
+  text-align: center;
+}
+
+.garden {
+  color: var(--ink-2);
+  font-size: clamp(13px, 6vmin, 18px);
+}
+
+.title {
+  font-size: clamp(20px, 11vmin, 36px);
+}
+
+.timer {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 86vmin;
+  aspect-ratio: 1;
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.track {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1.5;
+}
+
+.fill {
+  fill: none;
+  stroke: var(--herb);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s linear;
+}
+
+.pip[data-tone='break'] .fill {
+  stroke: var(--sepia);
+}
+
+.text {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  max-width: 64vmin;
+}
+
+.time {
+  font-size: 19vmin;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.caption {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ink-3);
+  font-size: clamp(12px, 5.5vmin, 16px);
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

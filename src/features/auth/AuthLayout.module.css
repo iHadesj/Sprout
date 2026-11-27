@@ -2,6 +2,7 @@
    do meio, sobre uma pedrinha de papel que respira (sem card retangular). --sky (vem do loginVariants.ts) é a faixa de cima onde a muda aparece. */
 
 .screen {
+  --sky: var(--regular-sky);
   position: relative;
   isolation: isolate;
   display: grid;
@@ -87,5 +88,16 @@
 @media (max-width: 420px) {
   .card {
     padding: 28px 24px 24px;
+  }
+}
+
+@media (min-width: 760px) and (max-height: 900px) {
+  .screen {
+    --sky: var(--notebook-sky);
+    padding-bottom: 20px;
+  }
+
+  .card {
+    padding: 22px 30px;
   }
 }

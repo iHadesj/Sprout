@@ -113,3 +113,13 @@
 .error {
   color: var(--stamp);
 }
+
+@media (min-width: 760px) and (max-height: 900px) {
+  .form {
+    gap: 14px;
+  }
+
+  .hint {
+    margin-top: -6px;
+  }
+}

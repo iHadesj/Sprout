@@ -4,7 +4,10 @@
 // - brilho de contorno (fresnel): as bordas viradas pro lado contrário da câmera acendem;
 // - vento: o topo balança e a base fica parada, cada árvore com sua própria fase;
 // - dissolver no papel: abaixo de certa altura, a cor vai virando a cor da página (a terra
-//   embaixo da ilha some como uma aquarela, em vez de terminar num bico duro).
+//   embaixo da ilha some como uma aquarela, em vez de terminar num bico duro);
+// - grão de papel: o mesmo ruído fraco do fundo da página (`--grain`), por cima da cor final.
+//   É calculado pela posição na tela, não no objeto: a ilha gira e o grão fica parado, como
+//   tinta impressa numa folha. Sem isso a ilha parecia colada na página, lisa demais.
 //
 // O código extra é injetado no MeshStandardMaterial do three (onBeforeCompile), então luz,
 // sombra e neblina continuam funcionando. Na cor ele ainda faz:
@@ -37,10 +40,26 @@ export interface FacetUniforms {
   uFadeHi: { value: number }
   /** cor do papel em que a terra se dissolve (padrão: o papel da prancha) */
   uPaper: { value: Vector3 }
+  /** força do grão de papel (0 = liso) */
+  uGrain: { value: number }
+  /** 1 ÷ densidade de pixels da tela: o grão fica do mesmo tamanho em tela comum e retina */
+  uGrainScale: { value: number }
 }
 
 /** Cor do papel da prancha (--paper-card), já no espaço de cor da tela. */
 const PAPER = new Vector3(0xf8, 0xf4, 0xea).divideScalar(255)
+
+/**
+ * Força do grão: a mesma do `--grain` do fundo da página (tokens.css, alfa 0.09), pra ilha e o
+ * papel em volta terem a mesma textura.
+ */
+export const GRAIN = 0.09
+
+/** A cena desenha com densidade entre 1 e 2 (`dpr={[1, 2]}` no Canvas). */
+function grainScale(): number {
+  const ratio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
+  return 1 / Math.min(Math.max(ratio, 1), 2)
+}
 
 export type FacetMaterial = MeshStandardMaterial & {
   userData: {
@@ -87,6 +106,8 @@ export function createFacetMaterial(options: FacetOptions = {}): FacetMaterial {
     uFadeLo: { value: -1e4 },
     uFadeHi: { value: -1e4 + 1 },
     uPaper: { value: PAPER.clone() },
+    uGrain: { value: GRAIN },
+    uGrainScale: { value: grainScale() },
   }
 
   const material = new MeshStandardMaterial({
@@ -153,7 +174,31 @@ uniform vec3 uRim;
 uniform float uFadeLo;
 uniform float uFadeHi;
 uniform vec3 uPaper;
-varying float vFacetY;`,
+uniform float uGrain;
+uniform float uGrainScale;
+varying float vFacetY;
+// grão de papel: ruído de valor em 3 camadas (fina, mais fina, finíssima), parecido com o
+// feTurbulence do --grain. Devolve de 0 a 1, em média 0.5.
+float facetHash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float facetValueNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = facetHash(i);
+  float b = facetHash(i + vec2(1.0, 0.0));
+  float c = facetHash(i + vec2(0.0, 1.0));
+  float d = facetHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float facetGrain(vec2 px) {
+  return (0.5 * facetValueNoise(px * 0.85)
+        + 0.25 * facetValueNoise(px * 1.7 + 17.0)
+        + 0.125 * facetValueNoise(px * 3.4 + 41.0)) / 0.875;
+}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -185,7 +230,10 @@ totalEmissiveRadiance += facetColor * uGlow * 0.35 + (uRim + facetColor * 0.6 * 
       .replace(
         '#include <dithering_fragment>',
         `#include <dithering_fragment>
-gl_FragColor.rgb = mix(uPaper, gl_FragColor.rgb, smoothstep(uFadeLo, uFadeHi, vFacetY));`,
+gl_FragColor.rgb = mix(uPaper, gl_FragColor.rgb, smoothstep(uFadeLo, uFadeHi, vFacetY));
+// grão: multiplica pela cor da "tinta" do --grain (0.25, 0.2, 0.12) dividida pela do papel.
+// Sobre o papel isso dá exatamente o --grain; sobre o verde, escurece do mesmo jeito.
+gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.26, 0.21, 0.13), uGrain * facetGrain(gl_FragCoord.xy * uGrainScale));`,
       )
   }
   // todos os materiais facetados compartilham o mesmo programa de shader

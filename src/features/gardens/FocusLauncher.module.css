@@ -39,29 +39,6 @@
   height: clamp(250px, 50vh, 520px);
 }
 
-/* notebook (tela baixa): pedrinhas menores, e o título e o meta mais perto da ilha */
-@media (min-width: 760px) and (max-height: 820px) {
-  .title {
-    padding-block: 10px;
-  }
-
-  .meta {
-    font-size: 16px;
-  }
-
-  .today > div,
-  .streak > div {
-    --size: clamp(116px, 24vh, 168px);
-  }
-
-  .chips {
-    margin-top: -24px;
-  }
-
-  .actions {
-    margin-top: 10px;
-  }
-}
 
 .blob {
   position: absolute;
@@ -261,5 +238,32 @@
 
   .sticky > button {
     width: min(100%, 420px);
+  }
+}
+
+@media (min-width: 760px) and (max-height: 900px) {
+  .title {
+    padding-block: 8px;
+  }
+
+  .title h1 {
+    font-size: clamp(32px, 6vh, 50px);
+  }
+
+  .meta {
+    font-size: 16px;
+  }
+
+  .stageWrap {
+    height: clamp(212px, 40vh, 350px);
+    width: min(84%, 740px);
+  }
+
+  .today > div, .streak > div {
+    --size: clamp(112px, 18vh, 148px);
+  }
+
+  .actions {
+    margin-top: 10px;
   }
 }

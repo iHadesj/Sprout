@@ -586,7 +586,7 @@ Levantamento feito lendo o código inteiro. A numeração é a da conversa que o
 
 **Estética**
 
-- [ ] 1. Grão de papel por cima da cena 3D (ruído em `mix-blend-mode: multiply` sobre o `<Canvas>`): hoje a ilha parece colada na folha, não impressa nela.
+- [x] 1. Grão de papel na cena 3D (2026-11-19). Feito no shader, não em CSS por cima do `<Canvas>` (daria uma caixa). Detalhes em "Grão, respiração e timer flutuante".
 - [x] 2. Luz pela hora do dia (2026-11-16). Detalhes abaixo, em "Feito".
 - [x] 3. Chuva no dia da perda (2026-11-16). Detalhes abaixo, em "Feito".
 - [x] 4. Estação do ano (2026-11-16). Detalhes abaixo, em "Feito".
@@ -602,8 +602,8 @@ Levantamento feito lendo o código inteiro. A numeração é a da conversa que o
 - [ ] 11. Carimbos fechados no mural, no lugar de chat livre.
 - [ ] 12. Escolher onde plantar a próxima semente (o servidor valida a posição).
 - [ ] 13. Rebobinar o jardim: ver a ilha em qualquer data passada, reconstruída das sessões.
-- [ ] 14. Timer flutuante com Document Picture-in-Picture.
-- [ ] 15. Guia de respiração na pausa.
+- [x] 14. Timer flutuante com Document Picture-in-Picture (2026-11-19). Detalhes em "Grão, respiração e timer flutuante".
+- [x] 15. Guia de respiração na pausa (2026-11-19), removido em 2026-11-27.
 
 **Decidido não fazer**
 
@@ -978,3 +978,68 @@ meio da palavra ("nandinhaaamordoe / du.flor"). A foto era uma seção solta, se
     mínimo.
   - Conferido (cenário `ficha`): nome de 24 caracteres numa linha só em 1366×657, 1093×520 e
     390×844; "@edu" em 64 px.
+
+### Grão, respiração e timer flutuante (2026-11-19)
+
+Itens 1, 15 e 14 das melhorias. Só front: nada no banco, nenhuma regra muda. Os que mexem no
+banco (7 intenção, 8 herbário, 9 selos...) ficam pra depois de o plano deles ser aprovado.
+
+- [x] 1. Grão de papel na cena 3D (item 1) — 2026-11-19.
+  - `src/three/facetMaterial.ts`: o grão entra no fim do shader facetado (ilha, grama, árvores,
+    cervinho, árvore velha, login), multiplicando a cor final por um ruído de 3 camadas
+    calculado pela posição **na tela** (`gl_FragCoord`), em pixel de CSS (`uGrainScale` =
+    1 ÷ densidade da tela). A ilha gira e o grão fica parado, como tinta numa folha.
+  - Mesma força e mesmo tom do `--grain` do fundo (`GRAIN = 0.09`, tinta marrom ÷ papel): sobre
+    o papel a conta dá exatamente o `--grain`, então a terra que se dissolve no papel embaixo da
+    ilha agora tem a mesma textura do papel em volta.
+  - Por que não CSS por cima do `<Canvas>` (como estava escrito no item): o grão em
+    `mix-blend-mode` cobriria a moldura inteira, e o papel em volta da ilha ficaria com grão
+    dobrado num retângulo — uma caixa. No shader, só o que é desenhado ganha grão.
+  - Conferido com `e2e/visual.mjs` e recorte ampliado 4× antes/depois: as faces lisas passaram
+    a ter a textura do papel. Partículas (folhas, neve, chuva) ficam sem grão: são pequenas e
+    usam outro material.
+- [x] 2. Guia de respiração na pausa (item 15) — 2026-11-19.
+  - Removido em 2026-11-27. A pausa agora mostra o resultado da sessão, o relógio e o botão "Pular pausa". Os detalhes abaixo registram a implementação anterior.
+  - Na pausa, ao lado do "Pular pausa", um "Respirar". Tocou, um halo verde dentro do anel
+    cresce por 4 s (legenda "puxe o ar") e encolhe por 6 s ("solte devagar"), até tocar em
+    "Parar" ou a pausa acabar. Soltar mais devagar do que puxar é o que acalma; sem prender o
+    ar, que dá aflição em muita gente.
+  - **Só começa no toque**: a pausa fica na tela de foco, e lá nada se mexe sozinho. Com
+    "reduzir movimento", o halo não muda de tamanho, só clareia e escurece.
+  - `src/features/focus/breathing.ts` (novo, função pura): `breathAt(ms)` diz se é puxar ou
+    soltar e quanto falta pra trocar. 6 testes em `breathing.test.ts`.
+  - `useBreath.ts` (novo): agenda cada troca pelo que falta, medido no `performance.now()`;
+    timeout atrasado não acumula atraso.
+  - `BreakPanel.tsx` (novo): a ficha da pausa saiu do `FocusScreen` porque agora tem estado
+    (respirando ou não). `TimerLabel` aceita `children`, desenhado atrás do tempo.
+  - CSS (`FocusScreen.module.css`): o halo cresce por `transition` com as durações passadas
+    pelo componente (`--breath-in`, `--breath-out`), vindas das mesmas constantes da legenda —
+    o desenho e o texto não têm como desencontrar.
+  - Conferido com `e2e/output/_pausa.mjs` (ferramenta local): halo de 0.5 a 1 e volta, legenda
+    trocando, "Parar" volta ao repouso; com "reduzir movimento" o tamanho fica fixo; no celular
+    (390×844) os dois botões cabem na mesma linha.
+- [x] 3. Timer flutuante com Document Picture-in-Picture (item 14) — 2026-11-19.
+  - No foco, embaixo dos sons, "Relógio flutuante": abre uma janelinha (240×240, a pessoa pode
+    mudar) que fica por cima do VS Code, do PDF ou da aula, com o anel e o tempo. Combina com o
+    "modo livre": dá pra focar em outro app sem perder o tempo de vista.
+  - Só Chrome e Edge no computador têm a API; nos outros navegadores (e no celular) o botão
+    não aparece. Precisa de clique (o navegador não abre sozinho).
+  - Vive enquanto a tela de foco estiver aberta: na revisão mostra "Acabou o foco — volte pro
+    Sprout pra responder", na pausa mostra o tempo da pausa. Fecha no botão, no X da janela ou
+    sozinha quando a pessoa sai da tela de foco.
+  - `src/lib/pictureInPicture.ts` (novo): abre a janela e copia pra ela as folhas de estilo do
+    app (tokens, fontes, CSS dos componentes) — ela nasce em branco.
+  - `useFloatingWindow.ts` (novo): guarda a janela aberta; a limpeza do efeito é quem fecha,
+    então sair da tela fecha junto.
+  - `FloatingTimer.tsx` + `.module.css` (novos): o conteúdo, desenhado pelo React do app com
+    `createPortal` no `body` da janelinha, lendo o `focusStore`. Tamanhos em `vmin` (acompanham
+    a janela). O anel **não usa `motion`**: ele anima pelo requestAnimationFrame da aba
+    principal, que para com a aba escondida — justamente quando a janelinha importa. Usa
+    `transition` de CSS, que roda na própria janelinha.
+  - O tempo continua certo com a aba escondida porque o relógio do foco já batia num Web
+    Worker (`backgroundClock.ts`).
+  - `vite-env.d.ts`: tipos da API (`documentPictureInPicture`), que o TypeScript ainda não tem.
+  - Conferido com `e2e/output/_flutuante.mjs` (ferramenta local, Chrome de verdade): abre num
+    clique, estilos e fontes (Plex Mono, Newsreader) carregam lá dentro, o tempo anda com a aba
+    do Sprout escondida (24:59 → 24:56), fecha pelo botão, avisa na revisão, mostra a pausa e
+    fecha ao sair da tela de foco.
