@@ -17,6 +17,7 @@ import { fadeUp, stagger } from '../../lib/motion'
 import { toast } from '../../lib/toast'
 import { useNow } from '../../lib/useNow'
 import { useGardenFlowers } from '../friends/queries'
+import { FocusingNow } from '../friends/FocusingNow'
 import { Mural } from '../friends/Mural'
 import { GiftNote } from '../friends/ReceivedGifts'
 import { useReceivedGifts } from '../friends/useReceivedGifts'
@@ -50,7 +51,7 @@ export function GardensScreen() {
   }, [plants.data])
 
   const statsOf = (id: string) => stats.data?.find((s) => s.garden_id === id) ?? null
-  const neglectedOf = (garden: Garden) => stats.isSuccess && isNeglected(statsOf(garden.id)?.last_completed_at ?? null, garden.created_at, now)
+  const neglectedOf = (garden: Garden) => stats.isSuccess && isNeglected(statsOf(garden.id)?.last_completed_at ?? null, garden.created_at, now, statsOf(garden.id)?.last_watered_at ?? null)
   // perdeu uma árvore hoje: chove naquela ilha até virar o dia (no fuso da pessoa)
   const timezone = profile.data?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const rainingOf = (garden: Garden) => isRaining(statsOf(garden.id)?.last_failed_at ?? null, timezone, now)
@@ -100,6 +101,8 @@ export function GardensScreen() {
           {(received.lines.length > 0 || received.answered.length > 0) && (
             <GiftNote lines={received.lines} answered={received.answered} onReplay={received.replay} />
           )}
+
+          <FocusingNow gardenId={selected.id} />
 
           <FocusLauncher
             gardens={gardens.data}

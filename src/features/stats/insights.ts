@@ -5,9 +5,13 @@ import type { DistractionStat, FocusDay } from '../../lib/api'
 /** 3 dias sem sessão concluída: as folhas do jardim amarelam. */
 export const NEGLECT_MS = 3 * 24 * 60 * 60 * 1000
 
-/** Esquecido = sem sessão concluída (ou sem nada desde que o jardim foi criado) há mais de 3 dias. */
-export function isNeglected(lastCompletedAt: string | null, createdAt: string, now: number): boolean {
-  const last = Math.max(Date.parse(createdAt), lastCompletedAt ? Date.parse(lastCompletedAt) : 0)
+/**
+ * Esquecido = sem sessão concluída (ou sem nada desde que o jardim foi criado) há mais de 3 dias.
+ * Regada de amigo também conta como cuidado: o verde volta e os 3 dias recomeçam dela.
+ */
+export function isNeglected(lastCompletedAt: string | null, createdAt: string, now: number, lastWateredAt: string | null = null): boolean {
+  const at = (iso: string | null) => (iso ? Date.parse(iso) : 0)
+  const last = Math.max(Date.parse(createdAt), at(lastCompletedAt), at(lastWateredAt))
   return now - last > NEGLECT_MS
 }
 

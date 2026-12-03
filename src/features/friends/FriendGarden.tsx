@@ -1,9 +1,15 @@
 // Visita ao jardim de um amigo (/amigos/:userId): a ilha 3D dele no centro (só olhando), as
 // horas da semana e, logo abaixo da ilha, o coração com os outros carinhos num arco em volta:
 // - corações: toca e sai um; segurando, acelera (cada vez mais por vez) e sobem ao vivo na ilha;
-// - regar (1 por dia), chamar pra focar (1 por dia) e plantar uma flor (1 por semana, fica lá).
+//   embaixo, quantos vocês já trocaram desde sempre;
+// - regar (1 por dia): a mão desce do céu com o regador e rega ESTE jardim; quando a água
+//   chega no chão, o amarelado sai e a seca mais recente rebrota (enfeite: continua seca pra
+//   tudo que conta);
+// - chamar pra focar (1 por dia) e plantar uma flor com bilhete (1 por semana, fica lá).
+// Se ele estiver focando agora, aparece com o botão "Focar junto".
 // O servidor confere amizade e limites; aqui é só o jeito de mandar.
-import { useState, type CSSProperties, type ReactElement } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { Link, useParams } from "react-router";
 import { ArrowLeftIcon } from "../../components/icons/arrow-left";
@@ -11,36 +17,48 @@ import { BellIcon } from "../../components/icons/bell";
 import { CheckIcon } from "../../components/icons/check";
 import { DropletIcon } from "../../components/icons/droplet";
 import { FlowerIcon } from "../../components/icons/flower";
-import { ButtonLink } from "../../components/Button";
+import { Button, ButtonLink } from "../../components/Button";
 import { useIconHover } from "../../components/iconHover";
 import { Blob } from "../../components/organic/Blob";
 import { arc } from "../../components/organic/curve";
 import { Orbit } from "../../components/organic/Orbit";
 import { fadeUp, popIn, spring, stagger } from "../../lib/motion";
+import type { Plant } from "../../lib/api";
 import { toast } from "../../lib/toast";
 import { useNow } from "../../lib/useNow";
 import { useProfile } from "../account/queries";
+import { useAuth } from "../auth/authContext";
+import { useStartFocus } from "../focus/startFocus";
+import { lastGardenId } from "../gardens/lastGarden";
+import { useGardens } from "../gardens/queries";
 import { GardenStage } from "../gardens/GardenStage";
 import { GARDEN_COLORS } from "../gardens/gardenOptions";
 import { summarizePlants } from "../gardens/plants";
-import { formatMinutes, todayIn } from "../stats/insights";
+import { formatMinutes, isNeglected, todayIn } from "../stats/insights";
+import { WATER_LANDS_MS } from "../../three/giftTiming";
 import { HeartTap } from "./HeartTap";
 import {
+  friendKeys,
+  useFriendGardenCare,
   useFriendGardens,
   useFriendPlants,
   useFriends,
+  useFriendsFocusing,
   useGardenFlowers,
+  useHeartsBetween,
   useLastFlower,
   useLastGift,
   usePlantFlower,
   useRanking,
   useSendGift,
+  useWaterGarden,
 } from "./queries";
 import type { GiftShow } from "../../three/GiftEffects";
 import layout from "../gardens/GardenLayout.module.css";
 import styles from "./FriendGarden.module.css";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const NOTE_MAX = 80;
 
 export function FriendGarden() {
   const { userId = "" } = useParams();
@@ -55,6 +73,20 @@ export function FriendGarden() {
   const [show, setShow] = useState<GiftShow | null>(null);
   const [heartsSent, setHeartsSent] = useState(0);
   const [choosingColor, setChoosingColor] = useState(false);
+  const [flowerColor, setFlowerColor] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const care = useFriendGardenCare(userId);
+  const hearts = useHeartsBetween(userId);
+  const watering = useWaterGarden(userId);
+  const focusing = useFriendsFocusing();
+  const myGardens = useGardens();
+  const startFocus = useStartFocus();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  // regada desta visita, por jardim: vale quando a água chega no chão (antes disso, fica amarelo)
+  const [wateredNow, setWateredNow] = useState<Record<string, string>>({});
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
 
   const name =
     friends.data?.find((f) => f.user_id === userId)?.username ?? null;
@@ -67,6 +99,22 @@ export function FriendGarden() {
   const flowers = useGardenFlowers(garden?.id ?? null);
   const { grown } = summarizePlants(gardenPlants);
   const week = ranking.data?.find((r) => r.user_id === userId);
+  // a ilha do amigo amarela igual à dele: 3 dias sem foco (nem regada)
+  const careOf = care.data?.find((c) => c.garden_id === garden?.id);
+  const neglected =
+    !!garden &&
+    care.isSuccess &&
+    isNeglected(
+      careOf?.last_completed_at ?? null,
+      garden.created_at,
+      now,
+      (garden && wateredNow[garden.id]) ?? careOf?.last_watered_at ?? null,
+    );
+  const dryToRevive = gardenPlants.some((p) => p.status === "dead" && !p.revived_at);
+  const focusingNow = focusing.data?.find((f) => f.user_id === userId) ?? null;
+  // "Focar junto": no seu último jardim aberto (ou no primeiro)
+  const myGardenId =
+    myGardens.data?.find((g) => g.id === lastGardenId())?.id ?? myGardens.data?.[0]?.id ?? null;
 
   const timeZone =
     profile.data?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -92,17 +140,35 @@ export function FriendGarden() {
       ...extra,
     }));
 
-  const water = () =>
-    gift.mutate(
-      { kind: "water" },
-      {
-        onSuccess: () => {
-          play({ water: true });
-          toast.success(`Você regou o jardim de ${handle}`);
-        },
-        onError: (error) => toast.error(error.message),
+  const water = () => {
+    if (!garden) return;
+    const target = garden;
+    watering.mutate(target.id, {
+      onSuccess: (revivedId) => {
+        play({ water: true });
+        toast.success(
+          revivedId
+            ? `Você regou ${target.name}: uma planta seca vai brotar de novo`
+            : `Você regou ${target.name} de ${handle}`,
+        );
+        // quando a água chega no chão: o verde volta e a seca rebrota, na frente de quem regou
+        timers.current.push(
+          window.setTimeout(() => {
+            const at = new Date().toISOString();
+            setWateredNow((map) => ({ ...map, [target.id]: at }));
+            if (revivedId) {
+              queryClient.setQueryData<Plant[]>(friendKeys.plants(userId), (list) =>
+                list?.map((p) =>
+                  p.id === revivedId ? { ...p, revived_at: at, revived_by: user?.id ?? null } : p,
+                ),
+              );
+            }
+          }, WATER_LANDS_MS),
+        );
       },
-    );
+      onError: (error) => toast.error(error.message),
+    });
+  };
 
   const nudge = () =>
     gift.mutate(
@@ -116,14 +182,21 @@ export function FriendGarden() {
       },
     );
 
-  const plantFlower = (color: string) => {
-    if (!garden) return;
+  const plantFlower = () => {
+    if (!garden || !flowerColor) return;
+    const withNote = note.trim().length > 0;
     plant.mutate(
-      { gardenId: garden.id, color },
+      { gardenId: garden.id, color: flowerColor, note },
       {
         onSuccess: () => {
           setChoosingColor(false);
-          toast.success(`Você plantou uma flor em ${garden.name}`);
+          setFlowerColor(null);
+          setNote("");
+          toast.success(
+            withNote
+              ? `Você plantou uma flor com bilhete em ${garden.name}`
+              : `Você plantou uma flor em ${garden.name}`,
+          );
         },
         onError: (error) => toast.error(error.message),
       },
@@ -172,6 +245,20 @@ export function FriendGarden() {
             </>
           )}
         </p>
+        {focusingNow && (
+          <p className={styles.focusing} role="status">
+            <span className={styles.live} aria-hidden="true" />
+            focando agora em {focusingNow.garden_name} · até{" "}
+            <span className="mono">
+              {new Date(focusingNow.ends_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+            </span>
+            {myGardenId && (
+              <Button size="sm" variant="secondary" onClick={() => startFocus(myGardenId)}>
+                Focar junto
+              </Button>
+            )}
+          </p>
+        )}
       </motion.header>
 
       {(gardens.data?.length ?? 0) > 1 && (
@@ -221,7 +308,7 @@ export function FriendGarden() {
             <GardenStage
               garden={garden}
               plants={gardenPlants}
-              neglected={false}
+              neglected={neglected}
               seal={null}
               gifts={show}
               flowers={flowers.data}
@@ -252,6 +339,7 @@ export function FriendGarden() {
             <HeartTap
               to={userId}
               onSent={(n) => setHeartsSent((total) => total + n)}
+              history={hearts.data ?? null}
             />
             <motion.div
               className={styles.actions}
@@ -263,9 +351,17 @@ export function FriendGarden() {
                 label={
                   doneToday(lastWater.data) ? "Regado hoje" : "Regar o jardim"
                 }
-                hint="1 por dia"
+                hint={
+                  doneToday(lastWater.data)
+                    ? "1 por dia"
+                    : neglected
+                      ? "tá amarelando"
+                      : dryToRevive
+                        ? "tem planta seca"
+                        : "1 por dia"
+                }
                 done={doneToday(lastWater.data)}
-                disabled={doneToday(lastWater.data) || gift.isPending}
+                disabled={doneToday(lastWater.data) || watering.isPending}
                 onClick={water}
               />
               <ActionTile
@@ -301,31 +397,61 @@ export function FriendGarden() {
           <AnimatePresence>
             {choosingColor && nextFlowerIn <= 0 && (
               <motion.div
-                className={styles.colors}
-                role="group"
-                aria-label="Cor da flor"
+                key="flor"
+                className={styles.flowerForm}
                 initial="hidden"
                 animate="show"
                 exit="hidden"
                 variants={stagger(0.04)}
               >
-                {GARDEN_COLORS.map((c, i) => (
-                  <motion.button
-                    key={c.value}
-                    type="button"
-                    className={styles.swatch}
-                    style={{
-                      background: c.value,
-                      translate: `0 ${arc(i, GARDEN_COLORS.length, 14, 0).lift}px`,
-                    }}
-                    aria-label={c.label}
-                    disabled={plant.isPending}
+                <div className={styles.colors} role="group" aria-label="Cor da flor">
+                  {GARDEN_COLORS.map((c, i) => (
+                    <motion.button
+                      key={c.value}
+                      type="button"
+                      className={styles.swatch}
+                      style={{
+                        background: c.value,
+                        translate: `0 ${arc(i, GARDEN_COLORS.length, 14, 0).lift}px`,
+                      }}
+                      aria-label={c.label}
+                      aria-pressed={flowerColor === c.value}
+                      disabled={plant.isPending}
+                      variants={popIn}
+                      whileHover={{ scale: 1.18 }}
+                      whileTap={{ scale: 0.9 }}
+                      onClick={() => setFlowerColor(c.value)}
+                    />
+                  ))}
+                </div>
+                {flowerColor && (
+                  <motion.form
+                    className={styles.noteRow}
                     variants={popIn}
-                    whileHover={{ scale: 1.18 }}
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => plantFlower(c.value)}
-                  />
-                ))}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      plantFlower();
+                    }}
+                  >
+                    <label className={styles.noteField}>
+                      <span className="visually-hidden">Bilhete (opcional)</span>
+                      <input
+                        className="field-input"
+                        value={note}
+                        maxLength={NOTE_MAX}
+                        placeholder="um bilhete pra ir junto (opcional)"
+                        onChange={(event) => setNote(event.target.value)}
+                        autoFocus
+                      />
+                      <span className={`mono ${styles.noteCount}`} aria-hidden="true">
+                        {NOTE_MAX - note.length}
+                      </span>
+                    </label>
+                    <Button type="submit" busy={plant.isPending} icon={<FlowerIcon size={17} />}>
+                      Plantar
+                    </Button>
+                  </motion.form>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -338,7 +464,7 @@ export function FriendGarden() {
 /** Posição de cada ação no arco em volta do coração (desktop): esquerda, embaixo, direita. */
 const SPOTS = [
   { x: -160, y: 36 },
-  { x: 0, y: 196 },
+  { x: 0, y: 226 },
   { x: 160, y: 36 },
 ];
 

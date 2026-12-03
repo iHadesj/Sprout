@@ -598,7 +598,7 @@ Levantamento feito lendo o código inteiro. A numeração é a da conversa que o
 - [ ] 7. Intenção da sessão: "o que você vai fazer?" antes do foco; aparece no diário e na ficha da árvore.
 - [ ] 8. Prancha da árvore adulta (ficha de herbário) e uma página "Herbário" com todas.
 - [ ] 9. Selos / conquistas, apurados por view no banco (nada calculado no front).
-- [ ] 10. "Quem está focando agora": RPC `friends_focusing()`, avatar aceso na home, marca de "focaram juntos". Sem chat e sem pontos.
+- [x] 10. "Quem está focando agora": RPC `friends_focusing()`, avatar aceso na home, marca de "focaram juntos". Sem chat e sem pontos. (2026-12-01, em "Carinho ao vivo")
 - [ ] 11. Carimbos fechados no mural, no lugar de chat livre.
 - [ ] 12. Escolher onde plantar a próxima semente (o servidor valida a posição).
 - [ ] 13. Rebobinar o jardim: ver a ilha em qualquer data passada, reconstruída das sessões.
@@ -609,6 +609,8 @@ Levantamento feito lendo o código inteiro. A numeração é a da conversa que o
 
 - Modo escuro: briga com o tema de papel.
 - Qualquer coisa que faça planta crescer sem foco (presente virar árvore, regar a própria ilha).
+  (2026-12-01: regada de amigo faz a seca mais recente *rebrotar*, mas é só enfeite: o status
+  continua `dead`, nada conta ponto, estatística nem crescimento. Ver "Carinho ao vivo".)
 - Movimento na tela de foco.
 - Ranking público com desconhecidos.
 
@@ -1043,3 +1045,47 @@ banco (7 intenção, 8 herbário, 9 selos...) ficam pra depois de o plano deles 
     clique, estilos e fontes (Plex Mono, Newsreader) carregam lá dentro, o tempo anda com a aba
     do Sprout escondida (24:59 → 24:56), fecha pelo botão, avisa na revisão, mostra a pausa e
     fecha ao sair da tela de foco.
+
+### Carinho ao vivo (2026-12-01)
+
+Interações entre amigos mais vivas e pessoais. Migration nova:
+`supabase/migrations/20261201120000_carinho_ao_vivo.sql` (testes em `supabase/tests/carinho.test.ts`).
+Precisa rodar no Supabase de verdade (`supabase db push` ou colar no SQL Editor).
+
+- [x] 1. Bug dos corações (2026-12-01). `HeartTap.tsx`: o `flush` zerava a fila antes de mandar
+  e, se um envio falhava, o resto sumia calado e o contador dizia que tinha ido. Agora o
+  contador desconta o que não chegou e o aviso diz quantos se perderam.
+- [x] 2. Tremidinha no celular (2026-12-01). `HeartTap.tsx`: `navigator.vibrate` curto a cada
+  envio (mais firme quando o segurar manda muitos), espaçado. Só Android; o Safari não tem.
+- [x] 3. Presentes ao vivo (2026-12-01). `gifts` entra na publicação `supabase_realtime` (a RLS
+  continua valendo). `useLiveGifts.ts` (novo) escuta os inserts com `to_id` = você e junta os
+  lotes de corações; `useReceivedGifts.ts` toca na ilha só os novos, põe no bilhete e avisa.
+  Realtime do plano grátis: 200 conexões simultâneas e 2 milhões de mensagens por mês.
+- [x] 4. Corações trocados (2026-12-01). RPC `hearts_between(amigo)`; embaixo do coração da
+  visita, "desde sempre: N mandados · M recebidos" (buscado uma vez por visita, os da visita
+  somam por cima).
+- [x] 5. Bilhete na flor (2026-12-01). `flowers.note` (até 80 letras); `plant_flower` ganha
+  `p_note` (em branco vira sem bilhete); `garden_flowers` só devolve o bilhete pra quem plantou
+  e pro dono do jardim. Na visita: escolhe a cor, escreve, "Plantar". Na ilha, flor com
+  bilhete tem uma plaquinha de papel no caule; tocar mostra o recado (`FriendFlowers.tsx`).
+- [x] 6. Regar escolhe o jardim e cuida dele (2026-12-01). RPC `water_garden(jardim)` (mesmo
+  limite: 1 por amigo por dia), `gifts.garden_id`, `plants.revived_at/revived_by`.
+  - O amarelado conta 3 dias da última sessão OU da última regada (`garden_stats.last_watered_at`,
+    `isNeglected(..., lastWateredAt)`). Na visita a ilha do amigo agora amarela igual à dele
+    (`friend_garden_care`), e o "Regar" avisa "tá amarelando" / "tem planta seca".
+  - A seca mais recente do jardim rebrota: um broto verde (a muda do login) nasce do lado do
+    tronco seco, com uma chuvinha de folhas (`Resprouts` em `Plant.tsx`). Enfeite: a seca
+    continua `dead` pra tudo que conta.
+  - O verde volta devagar (`useSceneMaterials`: o `uYellow` vai atrás do alvo), na hora em que a
+    água chega no chão (`WATER_LANDS_MS`, em `giftTiming.ts`, sem three.js).
+- [x] 7. Regada nova (2026-12-01). `wateringHand.ts` (novo): luva de jardinagem fechada na
+  alça (punho na cor do jardim), manga subindo até uma nuvem. `GiftEffects.tsx`: a mão desce do
+  céu à esquerda de quem olha, inclina no pulso, rega andando um pouco e sobe. Água com física
+  de verdade: sai do chuveirinho na direção do bico com um leque, gravidade e arrasto, para no
+  chão da ilha (`heightAt`), respinga e deixa a terra molhada (mancha que cresce e seca).
+  Gota que passa da borda cai no vazio. Conferido no Chrome (desktop e 390×844).
+- [x] 8. Focar juntos (2026-12-01). RPC `friends_focusing()` (heartbeat de até 90 s). Na home,
+  `FocusingNow`: "@fulano tá focando em X · até 15:40 · Focar junto"; na visita, a mesma linha;
+  na tela de foco, "focando junto com @fulano" parado (lá nada se mexe). No mural, `friend_feed`
+  ganha `together`: por dia e por amigo, sessões concluídas que se cruzam 10 min ou mais. Não
+  se aplaude e não dá ponto.

@@ -1,0 +1,47 @@
+/* amigos focando agora: linhas soltas, cada uma com um pontinho aceso na cor do jardim dele */
+.list {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0 auto 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  color: var(--ink-2);
+  font-size: 16px;
+  text-align: center;
+}
+
+.live {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--herb-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live {
+    animation: live 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes live {
+  50% {
+    box-shadow: 0 0 0 7px rgba(47, 91, 69, 0);
+  }
+}
+
+/* na tela de foco: parado, miúdo, sem pontinho piscando */
+.together {
+  margin: 0;
+  color: var(--herb);
+  font-size: 14px;
+}

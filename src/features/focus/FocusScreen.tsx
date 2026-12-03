@@ -27,6 +27,7 @@ import { GiveUpButton } from './GiveUpButton'
 import { FloatingTimer } from './FloatingTimer'
 import { END_REASON_TEXT } from './labels'
 import { PendingReview } from './PendingReview'
+import { FocusingTogether } from '../friends/FocusingNow'
 import { useGardens } from '../gardens/queries'
 import { useActiveSession, usePendingReview } from './queries'
 import { ReviewScreen } from './ReviewScreen'
@@ -146,6 +147,7 @@ export function FocusScreen() {
           <motion.div key="focus" className={styles.label} {...panel}>
             <p className={styles.labelGarden}>{garden.name}</p>
             <TimerLabel tone="focus" progress={remainingMs(timer) / timer.focusMs} label={formatClock(remainingMs(timer))} caption={`de ${garden.focus_minutes} min`} />
+            <FocusingTogether active />
             <p className={styles.note}>Pode usar outros apps. Só não feche esta aba.</p>
             <Ambience />
             {pictureInPictureSupported() && (

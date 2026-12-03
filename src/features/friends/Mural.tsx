@@ -2,6 +2,7 @@
 // últimos 14 dias. Nas dos amigos tem o botão de aplaudir (uma vez por conquista): o amigo
 // recebe o aplauso como presente e vê fogos na ilha. O texto é montado aqui; os dados e a
 // regra de "uma vez" são do servidor (friend_feed, clap).
+// "Focaram juntos" (suas sessões cruzando com as de um amigo) é dos dois: não se aplaude.
 import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
@@ -20,6 +21,9 @@ import styles from './Mural.module.css'
 /** `biome`: o bioma do jardim da conquista (na neve, a árvore tem outro nome: abeto, bétula...). */
 function describe(e: FeedEvent, biome: string | null) {
   const who = e.is_me ? 'Você' : e.username ? `@${e.username}` : 'Alguém'
+  if (e.kind === 'together') {
+    return `Você e ${e.username ? `@${e.username}` : 'um amigo'} focaram juntos por ${e.detail} min`
+  }
   if (e.kind === 'adult') {
     return `${who} deixou ${adultName({ species: e.detail ?? '' }, biome)}${e.garden_name ? ` em ${e.garden_name}` : ''}`
   }
@@ -60,7 +64,7 @@ export function Mural({ limit, emptyText }: { limit?: number; emptyText?: string
             {describe(e, biomeOf(e))}
             <span className={styles.when}> · {ago(e.happened_at, now)}</span>
           </span>
-          {e.is_me ? (
+          {e.kind === 'together' ? null : e.is_me ? (
             e.claps > 0 && (
               <span className={styles.count}>
                 <span className="mono">{e.claps}</span> {e.claps === 1 ? 'aplauso' : 'aplausos'}

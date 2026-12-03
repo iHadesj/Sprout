@@ -15,6 +15,12 @@ describe('jardim esquecido (folhas amarelas)', () => {
     expect(isNeglected(null, new Date(NOW - 24 * HOUR).toISOString(), NOW)).toBe(false)
     expect(isNeglected(null, new Date(NOW - 80 * HOUR).toISOString(), NOW)).toBe(true)
   })
+
+  it('regada de amigo tira o amarelado e recomeça os 3 dias', () => {
+    const old = new Date(NOW - 200 * HOUR).toISOString()
+    expect(isNeglected(old, old, NOW, new Date(NOW - 1 * HOUR).toISOString())).toBe(false)
+    expect(isNeglected(old, old, NOW, new Date(NOW - 73 * HOUR).toISOString())).toBe(true)
+  })
 })
 
 describe('selo de honestidade', () => {

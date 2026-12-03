@@ -3,14 +3,17 @@
 //   de estágio (cresce e brilha).
 // - PlantField: adultas e secas, desenhadas com InstancedMesh (uma chamada à GPU por
 //   espécie+estágio) e com LOD: de longe, uma versão com bem menos triângulos.
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+// - Resprouts: o broto verde que nasce do lado de uma seca que um amigo regou. A seca continua
+//   lá, tombada e cinza (o jardim mostra a história real); o broto é só o carinho por cima.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Detailed } from '@react-three/drei'
-import { Euler, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three'
+import { Euler, Group, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three'
 import { lookOf, stageOf, type Look } from '../features/gardens/plants'
 import type { Plant } from '../lib/api'
 import { createPlantMaterial, type FacetMaterial } from './facetMaterial'
 import type { IslandShape } from './islandGeometry'
+import { stemGeometry } from './sproutGeometry'
 import { treeGeometry, type Detail } from './treeGeometry'
 import { hashString, rng } from './random'
 
@@ -161,4 +164,68 @@ export function PlantField({ plants, color, biome, lodDistance, heightAt, materi
 
   // perto da câmera a versão completa; longe, a simplificada
   return <Detailed distances={[0, lodDistance]}>{[level('high'), level('low')]}</Detailed>
+}
+
+let resproutGeometry: BufferGeometry | null = null
+/** A muda da tela de login (caule curvado e dois cotilédones), a mesma pra todos os brotos. */
+function sproutShape() {
+  resproutGeometry ??= stemGeometry()
+  return resproutGeometry
+}
+
+/** Brotou há menos que isto quando apareceu na tela: nasce animado (é a regada acontecendo agora). */
+const FRESH_MS = 20_000
+
+interface ResproutsProps {
+  plants: Plant[]
+  heightAt: IslandShape['heightAt']
+  material: FacetMaterial
+}
+
+export function Resprouts({ plants, heightAt, material }: ResproutsProps) {
+  const revived = plants.filter((p) => p.status === 'dead' && p.revived_at)
+  if (revived.length === 0) return null
+  return (
+    <group name="resprouts">
+      {revived.map((p) => (
+        <Resprout key={p.id} plant={p} heightAt={heightAt} material={material} />
+      ))}
+    </group>
+  )
+}
+
+function Resprout({ plant, heightAt, material }: { plant: Plant; heightAt: IslandShape['heightAt']; material: FacetMaterial }) {
+  const group = useRef<Group>(null)
+  const invalidate = useThree((s) => s.invalidate)
+  // nasce do lado do tronco seco (fora da copa, senão some embaixo dela), sempre no mesmo
+  // lugar pra mesma planta
+  const place = useMemo(() => {
+    const random = rng(hashString(plant.id) + 7)
+    const a = random() * TAU
+    const x = plant.position_x + Math.cos(a) * 0.52
+    const z = plant.position_z + Math.sin(a) * 0.52
+    return { x, z, y: heightAt(x, z), yaw: random() * TAU, size: 0.62 + random() * 0.08 }
+  }, [plant.id, plant.position_x, plant.position_z, heightAt])
+  const [fresh] = useState(() => Date.now() - Date.parse(plant.revived_at ?? '') < FRESH_MS)
+  const grow = useRef(fresh ? 0 : 1)
+
+  useLayoutEffect(() => {
+    group.current?.scale.setScalar(fresh ? 0 : place.size)
+  }, [fresh, place.size])
+
+  useFrame((_, delta) => {
+    const g = group.current
+    if (!g || grow.current >= 1) return
+    grow.current = Math.min(1, grow.current + Math.min(delta, 0.05) / 1.4)
+    const k = grow.current
+    // sobe do chão passando um pouco do tamanho e volta (o mesmo pulinho das flores)
+    g.scale.setScalar(place.size * (1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2))
+    invalidate()
+  })
+
+  return (
+    <group ref={group} position={[place.x, place.y, place.z]} rotation={[0, place.yaw, 0]} name="resprout" userData={{ plantId: plant.id }}>
+      <mesh geometry={sproutShape()} material={material} castShadow />
+    </group>
+  )
 }

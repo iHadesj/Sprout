@@ -1,6 +1,6 @@
 // Materiais compartilhados pela cena inteira (criados uma vez, descartados ao sair).
-import { useEffect, useMemo } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import { DoubleSide } from 'three'
 import { mixHex } from './daylight'
 import { createDeadPlantMaterial, createFacetMaterial, createPlantMaterial, setRimTint, RIM_DAY, RIM_NIGHT, type FacetMaterial } from './facetMaterial'
@@ -38,10 +38,21 @@ export function useSceneMaterials({ yellow, motion, depth, night = 0, season = n
   )
   useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials])
 
+  // amarelado: na primeira vez já entra certo; depois muda devagar (uma regada de amigo faz o
+  // verde voltar na frente da pessoa, em vez de trocar de uma vez)
+  const yellowTarget = useRef(yellow)
+  const yellowReady = useRef(false)
+  const invalidateScene = useThree((s) => s.invalidate)
   useEffect(() => {
+    yellowTarget.current = yellow
+    if (yellowReady.current) {
+      invalidateScene()
+      return
+    }
+    yellowReady.current = true
     materials.plant.userData.uniforms.uYellow.value = yellow
     materials.grass.userData.uniforms.uYellow.value = yellow
-  }, [materials, yellow])
+  }, [materials, yellow, invalidateScene])
 
   // a árvore seca não muda de estação: ela já está fora do ciclo
   useEffect(() => {
@@ -66,8 +77,17 @@ export function useSceneMaterials({ yellow, motion, depth, night = 0, season = n
     u.uFadeHi.value = -1.1 * depth
   }, [materials, depth])
 
-  // relógio do vento (árvores e grama)
-  useFrame(({ clock }) => {
+  // relógio do vento (árvores e grama) e o amarelado indo atrás do alvo
+  useFrame(({ clock, invalidate }, delta) => {
+    for (const material of [materials.plant, materials.grass]) {
+      const u = material.userData.uniforms.uYellow
+      const gap = yellowTarget.current - u.value
+      if (Math.abs(gap) < 0.002) u.value = yellowTarget.current
+      else {
+        u.value += gap * (1 - Math.exp(-Math.min(delta, 0.05) * 1.3))
+        invalidate() // com "reduzir movimento" a cena só redesenha quando pedem
+      }
+    }
     if (!motion) return
     materials.plant.userData.uniforms.uTime.value = clock.elapsedTime
     materials.grass.userData.uniforms.uTime.value = clock.elapsedTime

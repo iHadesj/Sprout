@@ -58,7 +58,7 @@ export function GardenLayout() {
     plants: plants.data ?? [],
     stats: gardenStats,
     // enquanto as estatísticas carregam, não amarela à toa
-    neglected: stats.isSuccess && isNeglected(gardenStats?.last_completed_at ?? null, garden.data.created_at, now),
+    neglected: stats.isSuccess && isNeglected(gardenStats?.last_completed_at ?? null, garden.data.created_at, now, gardenStats?.last_watered_at ?? null),
     seal: honestySeal(gardenStats?.honest_nos ?? 0),
   }
 

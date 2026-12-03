@@ -24,7 +24,7 @@ import { FallingLeaves, Fireflies, PetalBurst, Rainfall, Snowfall, type Burst } 
 import { daylightAt, hourOf, overcast, seasonalLight } from './daylight'
 import { SEASONS, seasonLook, seasonOf, type Season, type SeasonLook } from './season'
 import { useNow } from '../lib/useNow'
-import { GrowingPlant, PlantField } from './Plant'
+import { GrowingPlant, PlantField, Resprouts } from './Plant'
 import { FOV, frameCamera, frameDistance } from './framing'
 import { clamp, hashString } from './random'
 import { useSceneMaterials } from './useSceneMaterials'
@@ -183,6 +183,7 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
         <Island shape={island} material={materials.island} />
         <Grass radius={radius} biome={biome} color={garden.color} seed={seed} spots={spots} heightAt={island.heightAt} materials={materials} />
         <PlantField plants={plants} color={garden.color} biome={biome} lodDistance={radius * 2 + 8} heightAt={island.heightAt} materials={materials} />
+        <Resprouts plants={plants} heightAt={island.heightAt} material={materials.plant} />
         {growing && (
           <GrowingPlant
             key={growing.id}
@@ -214,7 +215,7 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
         {motion && biome !== 'neve' && !raining && light.night > 0.05 && (
           <Fireflies radius={radius} heightAt={island.heightAt} night={light.night} />
         )}
-        {gifts && <GiftEffects show={gifts} radius={radius} motion={motion} />}
+        {gifts && <GiftEffects show={gifts} radius={radius} motion={motion} heightAt={island.heightAt} color={garden.color} />}
         {flowers && flowers.length > 0 && <FriendFlowers flowers={flowers} heightAt={island.heightAt} material={materials.plant} />}
         {liveHearts !== undefined && <HeartFountain total={liveHearts} radius={radius} />}
       </Float>
@@ -356,22 +357,34 @@ function CameraRig({ radius, focus, intro, tree, onFar }: CameraRigProps) {
   return null
 }
 
-/** Planta que acabou de virar adulta (growing -> grown) solta uma chuva de pétalas. */
+/**
+ * Planta que acabou de virar adulta (growing -> grown) solta uma chuva de pétalas; seca que
+ * acabou de rebrotar (um amigo regou) solta uma chuvinha de folhas verdes.
+ */
 function useAdultBursts(plants: Plant[], color: string) {
   const [bursts, setBursts] = useState<Burst[]>([])
-  const previous = useRef<Map<string, string> | null>(null)
+  const previous = useRef<Map<string, Plant> | null>(null)
 
   useEffect(() => {
     const before = previous.current
-    previous.current = new Map(plants.map((p) => [p.id, p.status]))
+    previous.current = new Map(plants.map((p) => [p.id, p]))
     if (!before) return // primeira carga: nada acabou de acontecer
-    const fresh = plants.filter((p) => p.status === 'grown' && before.get(p.id) === 'growing')
-    if (fresh.length) setBursts((list) => [...list, ...fresh.map((p) => ({ id: p.id, x: p.position_x, z: p.position_z, color }))])
+    const fresh = plants.filter((p) => p.status === 'grown' && before.get(p.id)?.status === 'growing')
+    const revived = plants.filter((p) => p.revived_at && before.has(p.id) && !before.get(p.id)?.revived_at)
+    if (fresh.length || revived.length) {
+      setBursts((list) => [
+        ...list,
+        ...fresh.map((p) => ({ id: p.id, x: p.position_x, z: p.position_z, color })),
+        ...revived.map((p) => ({ id: `${p.id}:rebrota`, x: p.position_x, z: p.position_z, color: REVIVE_GREEN })),
+      ])
+    }
   }, [plants, color])
 
   const remove = useCallback((id: string) => setBursts((list) => list.filter((b) => b.id !== id)), [])
   return [bursts, remove] as const
 }
+
+const REVIVE_GREEN = '#86c46a'
 
 /** Em desenvolvimento, deixa a cena acessível no console (e pros testes E2E). */
 function useDevExpose() {

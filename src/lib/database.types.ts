@@ -78,6 +78,9 @@ export type Database = {
           planted_at: string
           position_x: number
           position_z: number
+          /** seca que um amigo regou: brota de novo do lado do tronco (só enfeite, continua 'dead') */
+          revived_at: string | null
+          revived_by: string | null
           species: string
           status: string
           user_id: string
@@ -111,6 +114,8 @@ export type Database = {
           amount: number
           created_at: string
           from_id: string
+          /** jardim regado (só em 'water' feito pelo water_garden) */
+          garden_id: string | null
           id: string
           kind: string
           note: string | null
@@ -128,6 +133,8 @@ export type Database = {
           from_id: string
           garden_id: string
           id: string
+          /** bilhete de quem plantou (até 80 letras) */
+          note: string | null
           planted_at: string
           position_x: number
           position_z: number
@@ -200,6 +207,7 @@ export type Database = {
           invalid: number | null
           last_completed_at: string | null
           last_failed_at: string | null
+          last_watered_at: string | null
           minutes: number | null
           user_id: string | null
         }
@@ -241,10 +249,40 @@ export type Database = {
         Args: never
         Returns: { amount: number; from_id: string; from_username: string | null; kind: string; notes: string[]; last_at: string }[]
       }
-      plant_flower: { Args: { p_color: string; p_garden: string }; Returns: Database['public']['Tables']['flowers']['Row'] }
+      plant_flower: {
+        Args: { p_color: string; p_garden: string; p_note?: string | null }
+        Returns: Database['public']['Tables']['flowers']['Row']
+      }
       garden_flowers: {
         Args: { p_garden: string }
-        Returns: { color: string; from_username: string | null; id: string; planted_at: string; position_x: number; position_z: number }[]
+        Returns: {
+          color: string
+          from_username: string | null
+          id: string
+          /** só vem pra quem plantou e pro dono do jardim */
+          note: string | null
+          planted_at: string
+          position_x: number
+          position_z: number
+        }[]
+      }
+      water_garden: { Args: { p_garden: string }; Returns: string | null }
+      friend_garden_care: {
+        Args: { p_user: string }
+        Returns: { garden_id: string; last_completed_at: string | null; last_watered_at: string | null }[]
+      }
+      hearts_between: { Args: { p_friend: string }; Returns: { received: number; sent: number }[] }
+      friends_focusing: {
+        Args: never
+        Returns: {
+          avatar_path: string | null
+          ends_at: string
+          garden_color: string
+          garden_name: string
+          started_at: string
+          user_id: string
+          username: string | null
+        }[]
       }
       friend_feed: {
         Args: never

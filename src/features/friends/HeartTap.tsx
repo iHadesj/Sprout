@@ -25,7 +25,14 @@ interface Floater {
   amount: number
 }
 
-export function HeartTap({ to, onSent }: { to: string; onSent: (amount: number) => void }) {
+interface HeartTapProps {
+  to: string
+  onSent: (amount: number) => void
+  /** corações trocados antes desta visita (null = ainda carregando) */
+  history?: { sent: number; received: number } | null
+}
+
+export function HeartTap({ to, onSent, history = null }: HeartTapProps) {
   const [total, setTotal] = useState(0)
   const reduced = useReducedMotion() ?? false
   const [floaters, setFloaters] = useState<Floater[]>([])
@@ -34,33 +41,41 @@ export function HeartTap({ to, onSent }: { to: string; onSent: (amount: number) 
   const hold = useRef<number | null>(null)
   const nextId = useRef(0)
 
+  // `alive`: a tela ainda está aberta (dá pra corrigir o contador); fora dela só se avisa
+  const alive = useRef(true)
   const flush = useCallback(async () => {
     flushTimer.current = null
     let left = pending.current
     pending.current = 0
     while (left > 0) {
       const chunk = Math.min(999, left)
-      left -= chunk
       try {
         await sendGift(to, 'heart', chunk)
+        left -= chunk
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Não deu pra mandar os corações')
+        // antes o que faltava sumia calado e o contador dizia que tinha ido: agora o contador
+        // desconta o que não chegou e o aviso diz quantos foram perdidos
+        if (alive.current) setTotal((t) => Math.max(0, t - left))
+        const detail = error instanceof Error ? error.message : 'sem conexão'
+        toast.error(`${left} ${left === 1 ? 'coração não foi' : 'corações não foram'}: ${detail}`)
         return
       }
     }
   }, [to])
 
   // saiu da tela com corações na fila: manda o que falta
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
       if (hold.current) window.clearTimeout(hold.current)
       if (flushTimer.current) window.clearTimeout(flushTimer.current)
       if (pending.current > 0) void flush()
-    },
-    [flush],
-  )
+    }
+  }, [flush])
 
   const add = (amount: number) => {
+    buzz(amount)
     setTotal((t) => t + amount)
     onSent(amount)
     pending.current += amount
@@ -145,6 +160,28 @@ export function HeartTap({ to, onSent }: { to: string; onSent: (amount: number) 
           {total === 0 ? 'toque pra mandar, segure pra mandar muitos' : total === 1 ? 'coração enviado' : 'corações enviados'}
         </span>
       </div>
+      {history && history.sent + history.received + total > 0 && (
+        <p className={styles.history}>
+          desde sempre: <span className="mono">{formatCount(history.sent + total)}</span> mandados ·{' '}
+          <span className="mono">{formatCount(history.received)}</span> recebidos
+        </p>
+      )}
     </div>
   )
+}
+
+const formatCount = (n: number) => n.toLocaleString('pt-BR')
+
+/**
+ * Tremidinha no celular a cada envio: curta no toque, um pouco mais firme quando o segurar já
+ * está mandando muitos de uma vez. Só Android (o Safari do iPhone não tem `vibrate`); com
+ * "reduzir movimento" fica igual, já que não mexe nada na tela. Espaçada pra não virar zumbido.
+ */
+let lastBuzz = 0
+function buzz(amount: number) {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return
+  const now = performance.now()
+  if (now - lastBuzz < 70) return
+  lastBuzz = now
+  navigator.vibrate(amount >= 16 ? 18 : 9)
 }

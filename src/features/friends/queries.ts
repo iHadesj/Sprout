@@ -4,10 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   clapEvent,
   friendFeed,
+  friendGardenCare,
   friendGardens,
+  friendsFocusing,
   friendPlants,
   friendRanking,
   gardenFlowers,
+  heartsBetween,
   joinByInvite,
   lastFlowerFor,
   lastGiftTo,
@@ -19,6 +22,7 @@ import {
   sendFriendRequest,
   sendGift,
   unseenGifts,
+  waterGarden,
   type GiftKind,
 } from '../../lib/api'
 
@@ -34,6 +38,9 @@ export const friendKeys = {
   feed: ['friends', 'feed'] as const,
   unseenGifts: ['gifts', 'unseen'] as const,
   nudgeReplies: ['gifts', 'nudge-replies'] as const,
+  care: (userId: string) => ['friends', 'care', userId] as const,
+  hearts: (userId: string) => ['friends', 'hearts', userId] as const,
+  focusing: ['friends', 'focusing'] as const,
 }
 
 export function useFriends() {
@@ -86,7 +93,7 @@ export function useClap() {
 export function usePlantFlower(friendId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ gardenId, color }: { gardenId: string; color: string }) => plantFlower(gardenId, color),
+    mutationFn: ({ gardenId, color, note }: { gardenId: string; color: string; note?: string }) => plantFlower(gardenId, color, note),
     onSuccess: (flower) => {
       void queryClient.invalidateQueries({ queryKey: friendKeys.flowers(flower.garden_id) })
       void queryClient.invalidateQueries({ queryKey: friendKeys.lastFlower(friendId) })
@@ -123,5 +130,32 @@ export function useSendGift(to: string) {
   return useMutation({
     mutationFn: ({ kind, amount }: { kind: GiftKind; amount?: number }) => sendGift(to, kind, amount),
     onSuccess: (_, { kind }) => queryClient.invalidateQueries({ queryKey: friendKeys.lastGift(to, kind) }),
+  })
+}
+
+/** Quando cada jardim do amigo teve foco e foi regado (a ilha dele amarela igual à dele). */
+export function useFriendGardenCare(userId: string) {
+  return useQuery({ queryKey: friendKeys.care(userId), queryFn: () => friendGardenCare(userId), retry: false })
+}
+
+/**
+ * Corações trocados desde sempre. Buscado uma vez por visita: os desta visita o HeartTap soma
+ * por cima (buscar de novo no meio contaria duas vezes os que acabaram de ir).
+ */
+export function useHeartsBetween(userId: string) {
+  return useQuery({ queryKey: friendKeys.hearts(userId), queryFn: () => heartsBetween(userId), staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false })
+}
+
+/** Amigos focando agora. Confere de minuto em minuto enquanto a tela está aberta. */
+export function useFriendsFocusing(enabled = true) {
+  return useQuery({ queryKey: friendKeys.focusing, queryFn: friendsFocusing, enabled, refetchInterval: 60_000, staleTime: 30_000 })
+}
+
+/** Regar um jardim do amigo: devolve a planta seca que rebrotou (ou null). */
+export function useWaterGarden(friendId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (gardenId: string) => waterGarden(gardenId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: friendKeys.lastGift(friendId, 'water') }),
   })
 }

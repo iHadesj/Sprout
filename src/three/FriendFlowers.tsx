@@ -1,6 +1,8 @@
 // Flores que amigos plantaram na ilha (tabela flowers): uma florzinha low poly na cor que a
 // pessoa escolheu, maior que as da grama. Passar o mouse (ou tocar) mostra quem plantou.
 // Ao aparecer, ela brota (cresce do chão com um pulinho).
+// Flor com bilhete leva uma plaquinha de papel amarrada no caule; tocar nela abre o bilhete
+// (o banco só manda o texto pra quem plantou e pro dono do jardim).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
@@ -15,12 +17,15 @@ import styles from './FriendFlowers.module.css'
 const TAU = Math.PI * 2
 const STEM = new Color('#4d8a45')
 const GOLD = new Color('#f2c14e')
+const PAPER = new Color('#fbf6e8')
+const PAPER_SHADE = new Color('#e6dcc4')
 
 const cache = new Map<string, BufferGeometry>()
 
-/** Flor de 5 pétalas em cima de um caule com uma folha. Uma geometria por cor. */
-function flowerGeometry(hex: string): BufferGeometry {
-  const hit = cache.get(hex)
+/** Flor de 5 pétalas em cima de um caule com uma folha. Uma geometria por cor (e com ou sem bilhete). */
+function flowerGeometry(hex: string, note: boolean): BufferGeometry {
+  const key = `${hex}${note ? ':bilhete' : ''}`
+  const hit = cache.get(key)
   if (hit) return hit
   const petal = new Color(hex)
   const light = petal.clone().lerp(new Color('#ffffff'), 0.35)
@@ -48,8 +53,20 @@ function flowerGeometry(hex: string): BufferGeometry {
     return new Vector3(Math.cos(a) * 0.03, 0.31, Math.sin(a) * 0.03)
   })
   b.fan(new Vector3(0, 0.33, 0), ring, GOLD, GOLD.clone().lerp(new Color('#c98a2a'), 0.5))
+  if (note) {
+    // plaquinha de papel pendurada no caule, um pouco torta (os dois lados aparecem)
+    const corners = [new Vector3(0.012, 0.215, 0), new Vector3(0.1, 0.2, 0.02), new Vector3(0.094, 0.14, 0.025), new Vector3(0.008, 0.155, 0.004)]
+    const [a, c1, c2, d] = corners
+    for (const [p, q, r] of [
+      [a, c1, c2],
+      [a, c2, d],
+    ]) {
+      b.triangle(p.clone(), q.clone(), r.clone(), PAPER, PAPER, PAPER_SHADE)
+      b.triangle(p.clone(), r.clone(), q.clone(), PAPER_SHADE, PAPER, PAPER)
+    }
+  }
   const geometry = b.build()
-  cache.set(hex, geometry)
+  cache.set(key, geometry)
   return geometry
 }
 
@@ -70,7 +87,7 @@ export function FriendFlowers({ flowers, heightAt, material }: FriendFlowersProp
 }
 
 function Flower({ flower, y, material }: { flower: GardenFlower; y: number; material: FacetMaterial }) {
-  const geometry = flowerGeometry(flower.color)
+  const geometry = flowerGeometry(flower.color, !!flower.note)
   const group = useRef<Group>(null)
   const grow = useRef(0)
   const [hover, setHover] = useState(false)
@@ -103,7 +120,7 @@ function Flower({ flower, y, material }: { flower: GardenFlower; y: number; mate
         onPointerOver={(e) => {
           e.stopPropagation()
           setHover(true)
-          document.body.style.cursor = 'help'
+          document.body.style.cursor = flower.note ? 'pointer' : 'help'
         }}
         onPointerOut={() => {
           setHover(false)
@@ -116,7 +133,10 @@ function Flower({ flower, y, material }: { flower: GardenFlower; y: number; mate
       />
       {hover && (
         <Html position={[0, 0.5, 0]} center zIndexRange={[20, 0]}>
-          <span className={styles.tag}>plantada por {flower.from_username ? `@${flower.from_username}` : 'um amigo'}</span>
+          <span className={styles.tag} data-note={flower.note ? '' : undefined}>
+            plantada por {flower.from_username ? `@${flower.from_username}` : 'um amigo'}
+            {flower.note && <span className={styles.note}>“{flower.note}”</span>}
+          </span>
         </Html>
       )}
     </group>

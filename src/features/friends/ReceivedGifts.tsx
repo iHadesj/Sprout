@@ -3,23 +3,9 @@
 import { motion } from 'motion/react'
 import { HeartIcon } from '../../components/icons/heart'
 import { spring } from '../../lib/motion'
+import { sentence } from './sentence'
 import type { Line } from './useReceivedGifts'
 import styles from './ReceivedGifts.module.css'
-
-/** "a, b e c" */
-function joinAll(parts: string[]) {
-  return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`
-}
-
-function sentence({ from, water, hearts, flowers, claps, seed }: Line) {
-  const parts: string[] = []
-  if (water) parts.push('regou seu jardim')
-  if (hearts > 0) parts.push(`mandou ${hearts} ${hearts === 1 ? 'coração' : 'corações'}`)
-  if (flowers.length) parts.push(`plantou ${flowers.length === 1 ? 'uma flor' : `${flowers.length} flores`} em ${joinAll([...new Set(flowers)])}`)
-  if (claps.length) parts.push(claps.length === 1 ? `aplaudiu ${claps[0]}` : `aplaudiu ${claps.length} conquistas suas`)
-  if (seed) parts.push('te chamou pra focar')
-  return `${from} ${joinAll(parts)}`
-}
 
 interface GiftNoteProps {
   lines: Line[]

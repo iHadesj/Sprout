@@ -23,6 +23,9 @@ export type GiftKind = 'water' | 'heart' | 'seed'
 export type GardenFlower = Fn<'garden_flowers'>[number]
 export type FeedEvent = Fn<'friend_feed'>[number]
 export type NudgeReply = Fn<'nudge_replies'>[number]
+export type GardenCare = Fn<'friend_garden_care'>[number]
+export type HeartsBetween = Fn<'hearts_between'>[number]
+export type FriendFocusing = Fn<'friends_focusing'>[number]
 
 /** Motivos que o navegador pode relatar ao falhar uma sessão. */
 export type ReportedFailReason = 'gave_up' | 'page_closed'
@@ -294,9 +297,12 @@ export async function markGiftsSeen(): Promise<number> {
 
 // ---------- flores, mural e chamados ----------
 
-/** Planta uma flor num jardim de amigo (o servidor escolhe o lugar e confere o limite semanal). */
-export async function plantFlower(gardenId: string, color: string): Promise<Tables<'flowers'>> {
-  return unwrap(await supabase.rpc('plant_flower', { p_garden: gardenId, p_color: color }))
+/**
+ * Planta uma flor num jardim de amigo (o servidor escolhe o lugar e confere o limite semanal).
+ * O bilhete é opcional (até 80 letras); em branco vira sem bilhete.
+ */
+export async function plantFlower(gardenId: string, color: string, note?: string): Promise<Tables<'flowers'>> {
+  return unwrap(await supabase.rpc('plant_flower', { p_garden: gardenId, p_color: color, p_note: note?.trim() || null }))
 }
 
 export async function gardenFlowers(gardenId: string): Promise<GardenFlower[]> {
@@ -318,4 +324,28 @@ export async function nudgeReplies(): Promise<NudgeReply[]> {
 
 export async function markNudgeRepliesSeen(): Promise<number> {
   return unwrap(await supabase.rpc('mark_nudge_replies_seen'))
+}
+
+// ---------- regar, corações trocados e focar juntos ----------
+
+/**
+ * Rega um jardim de amigo (1 por amigo por dia). Devolve o id da planta seca que rebrotou
+ * (null = não tinha nenhuma). Rebrotar é enfeite: a planta continua seca pra tudo que conta.
+ */
+export async function waterGarden(gardenId: string): Promise<string | null> {
+  return unwrap(await supabase.rpc('water_garden', { p_garden: gardenId }))
+}
+
+/** Por jardim do amigo: quando ele focou e quando foi regado (pra ilha dele amarelar ou não). */
+export async function friendGardenCare(userId: string): Promise<GardenCare[]> {
+  return unwrap(await supabase.rpc('friend_garden_care', { p_user: userId }))
+}
+
+export async function heartsBetween(friendId: string): Promise<HeartsBetween> {
+  const rows = unwrap(await supabase.rpc('hearts_between', { p_friend: friendId }))
+  return rows[0] ?? { sent: 0, received: 0 }
+}
+
+export async function friendsFocusing(): Promise<FriendFocusing[]> {
+  return unwrap(await supabase.rpc('friends_focusing'))
 }
