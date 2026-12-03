@@ -3,8 +3,8 @@
 //   de estágio (cresce e brilha).
 // - PlantField: adultas e secas, desenhadas com InstancedMesh (uma chamada à GPU por
 //   espécie+estágio) e com LOD: de longe, uma versão com bem menos triângulos.
-// - Resprouts: o broto verde que nasce do lado de uma seca que um amigo regou. A seca continua
-//   lá, tombada e cinza (o jardim mostra a história real); o broto é só o carinho por cima.
+// - Resprouts: o broto verde que nasce NO LUGAR de uma seca que um amigo regou (o tronco seco
+//   some). No banco ela continua contando como planta que morreu: o broto é só o carinho.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Detailed } from '@react-three/drei'
@@ -135,6 +135,8 @@ export function PlantField({ plants, color, biome, lodDistance, heightAt, materi
     const map = new Map<string, PlantGroup>()
     for (const plant of plants) {
       if (plant.status === 'growing') continue
+      // seca que um amigo regou: o tronco sai e o broto (Resprouts) nasce no lugar dele
+      if (plant.status === 'dead' && plant.revived_at) continue
       const dead = plant.status === 'dead'
       const species = lookOf(plant, biome)
       const key = `${species}:${plant.growth}:${dead ? 'dead' : 'grown'}`
@@ -197,14 +199,12 @@ export function Resprouts({ plants, heightAt, material }: ResproutsProps) {
 function Resprout({ plant, heightAt, material }: { plant: Plant; heightAt: IslandShape['heightAt']; material: FacetMaterial }) {
   const group = useRef<Group>(null)
   const invalidate = useThree((s) => s.invalidate)
-  // nasce do lado do tronco seco (fora da copa, senão some embaixo dela), sempre no mesmo
-  // lugar pra mesma planta
+  // nasce onde estava o tronco seco (que deixa de ser desenhado), sempre virado do mesmo jeito
   const place = useMemo(() => {
     const random = rng(hashString(plant.id) + 7)
-    const a = random() * TAU
-    const x = plant.position_x + Math.cos(a) * 0.52
-    const z = plant.position_z + Math.sin(a) * 0.52
-    return { x, z, y: heightAt(x, z), yaw: random() * TAU, size: 0.62 + random() * 0.08 }
+    const x = plant.position_x
+    const z = plant.position_z
+    return { x, z, y: heightAt(x, z), yaw: random() * TAU, size: 0.66 + random() * 0.08 }
   }, [plant.id, plant.position_x, plant.position_z, heightAt])
   const [fresh] = useState(() => Date.now() - Date.parse(plant.revived_at ?? '') < FRESH_MS)
   const grow = useRef(fresh ? 0 : 1)

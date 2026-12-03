@@ -234,7 +234,7 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
         {motion && biome !== 'neve' && !raining && light.night > 0.05 && (
           <Fireflies radius={radius} heightAt={island.heightAt} night={light.night} />
         )}
-        {gifts && <GiftEffects show={gifts} radius={radius} motion={motion} heightAt={island.heightAt} color={garden.color} />}
+        {gifts && <GiftEffects show={gifts} radius={radius} motion={motion} heightAt={island.heightAt} />}
         {flowers && flowers.length > 0 && <FriendFlowers flowers={flowers} heightAt={island.heightAt} material={materials.plant} />}
         {liveHearts !== undefined && <HeartFountain total={liveHearts} radius={radius} />}
       </Float>

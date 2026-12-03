@@ -21,12 +21,13 @@ import {
 } from 'three'
 import { Fireworks, SeedCall } from './CheerEffects'
 import { createFacetMaterial } from './facetMaterial'
-import { WATER_ARRIVE_S, WATER_LEAVE_S, WATER_POUR_S, WATER_TILT_S, WATER_TOTAL_S } from './giftTiming'
+import { armTargets, POUR_ROLL, restPose, solveElbow, SPRINGS, stepSpring, type Spring } from './armRig'
+import { WATER_ARRIVE_S, WATER_POUR_S, WATER_TILT_S, WATER_TOTAL_S } from './giftTiming'
 import { dropGeometry, SPOUT_TIP, wateringCanGeometry } from './gifts'
 import { heartGeometry } from './heart'
 import type { IslandShape } from './islandGeometry'
 import { clamp, rng } from './random'
-import { CAN_OFFSET, gloveGeometry, sleeveGeometry, wetSpotGeometry } from './wateringHand'
+import { CAN_OFFSET, cloudGeometry, elbowGeometry, handGeometry, limbGeometry, wetSpotGeometry } from './wateringHand'
 
 export interface GiftShow {
   /** muda a cada vez que é pra tocar (de novo) */
@@ -47,8 +48,6 @@ const smooth = (x: number) => {
   const t = Math.min(1, Math.max(0, x))
   return t * t * (3 - 2 * t)
 }
-const easeOut = (x: number) => 1 - (1 - clamp(x, 0, 1)) ** 3
-const easeIn = (x: number) => clamp(x, 0, 1) ** 3
 
 interface GiftEffectsProps {
   show: GiftShow
@@ -56,14 +55,12 @@ interface GiftEffectsProps {
   motion: boolean
   /** altura do chão da ilha: a água bate nele (e molha a terra) em vez de atravessar */
   heightAt: IslandShape['heightAt']
-  /** cor do jardim: o punho da luva */
-  color: string
 }
 
-export function GiftEffects({ show, radius, motion, heightAt, color }: GiftEffectsProps) {
+export function GiftEffects({ show, radius, motion, heightAt }: GiftEffectsProps) {
   return (
     <group name="gift-effects">
-      {show.water && <WateringHand key={`w${show.id}`} radius={radius} motion={motion} heightAt={heightAt} color={color} />}
+      {show.water && <WateringHand key={`w${show.id}`} radius={radius} motion={motion} heightAt={heightAt} />}
       {show.hearts > 0 && <HeartCloud key={`h${show.id}`} count={show.hearts} radius={radius} motion={motion} delay={show.water ? 4.2 : 0} />}
       {!!show.claps && <Fireworks key={`c${show.id}`} count={show.claps} radius={radius} delay={(show.water ? 2 : 0) + (show.hearts ? 1.5 : 0)} />}
       {show.seed && <SeedCall key={`s${show.id}`} delay={show.water || show.hearts ? 1 : 0} />}
@@ -71,10 +68,11 @@ export function GiftEffects({ show, radius, motion, heightAt, color }: GiftEffec
   )
 }
 
-// ---------- regar: a mão que desce do céu ----------
+// ---------- regar: o braço que desce do céu ----------
 //
-// Linha do tempo (giftTiming.ts): a mão desce, inclina o regador, despeja andando um pouco
-// pela ilha, desinclina e sobe de volta. A água é física de verdade, em escala de cena:
+// Linha do tempo (giftTiming.ts) e o jeito de mexer (armRig.ts): o braço desce da nuvem com o
+// regador e assenta com o peso, recua um tico, gira o antebraço e despeja andando um pouco pela
+// ilha, desgira (o regador balança até parar) e sobe de volta. A água é física de verdade, em escala de cena:
 // cada gota sai do chuveirinho na direção do bico, com velocidade e um leque de espalhamento,
 // cai com gravidade e um pouco de resistência do ar, e para no CHÃO da ilha (heightAt), não
 // num plano. Ao bater: respinga umas gotinhas pra cima e escurece a terra (mancha molhada que
@@ -87,16 +85,10 @@ const SPLASHES = 180
 const WET_SPOTS = 28
 /** gotas por segundo com o regador inclinado de vez */
 const FLOW = 115
-/**
- * Inclinação máxima (rad). O chuveirinho aponta ~40° pra cima com o regador em pé; com ~57°
- * de inclinação ele fica um pouco abaixo da horizontal, que é quando a água sai de verdade.
- */
-const TILT = 1
 
-const T_TILT = WATER_ARRIVE_S
-const T_POUR = T_TILT + WATER_TILT_S
+const T_POUR = WATER_ARRIVE_S + WATER_TILT_S
 const T_UNTILT = T_POUR + WATER_POUR_S
-const T_RISE = T_UNTILT + 0.45
+const Z_AXIS = new Vector3(0, 0, 1)
 const WET = new Color(0.6, 0.66, 0.74)
 const WHITE = new Color(1, 1, 1)
 const ROSE_AXIS = new Vector3(1, 0.85, 0).normalize()
@@ -125,17 +117,35 @@ interface WateringHandProps {
   radius: number
   motion: boolean
   heightAt: IslandShape['heightAt']
-  color: string
 }
 
-function WateringHand({ radius, motion, heightAt, color }: WateringHandProps) {
+interface ArmState {
+  shoulderLift: Spring
+  handLift: Spring
+  shoulderForward: Spring
+  handForward: Spring
+  roll: Spring
+}
+
+function WateringHand({ radius, motion, heightAt }: WateringHandProps) {
   const can = useMemo(() => wateringCanGeometry(), [])
-  const glove = useMemo(() => gloveGeometry(color), [color])
-  const sleeve = useMemo(() => sleeveGeometry(), [])
+  const hand = useMemo(() => handGeometry(), [])
+  const forearm = useMemo(() => limbGeometry('forearm'), [])
+  const upper = useMemo(() => limbGeometry('upper'), [])
+  const elbowBall = useMemo(() => elbowGeometry(), [])
+  const cloud = useMemo(() => cloudGeometry(), [])
   const drop = useMemo(() => dropGeometry(), [])
   const spot = useMemo(() => wetSpotGeometry(), [])
   const material = useMemo(() => createFacetMaterial({ edge: 0.4, rim: 0.3, roughness: 0.45 }), [])
+  // pele: quase sem as linhas das facetas (senão parece boneco de arame) e um pouco de brilho
+  const skin = useMemo(() => createFacetMaterial({ edge: 0.1, rim: 0.2, roughness: 0.6 }), [])
   const water = useMemo(() => createFacetMaterial({ edge: 0, rim: 0.55, roughness: 0.15 }), [])
+  // nuvem: clarinha por igual (com a sombra embaixo ela parecia de chuva forte)
+  const cloudMaterial = useMemo(() => {
+    const m = createFacetMaterial({ edge: 0.15, rim: 0.4, roughness: 0.9 })
+    m.userData.uniforms.uGlow.value = 1.1
+    return m
+  }, [])
   // mancha molhada: multiplica a cor do chão (branco = nada; azul acinzentado = terra molhada)
   const wetMaterial = useMemo(
     () =>
@@ -153,15 +163,19 @@ function WateringHand({ radius, motion, heightAt, color }: WateringHandProps) {
   )
   useEffect(
     () => () => {
-      for (const g of [can, glove, sleeve, drop, spot]) g.dispose()
-      for (const m of [material, water, wetMaterial]) m.dispose()
+      for (const g of [can, hand, forearm, upper, elbowBall, cloud, drop, spot]) g.dispose()
+      for (const m of [material, skin, water, cloudMaterial, wetMaterial]) m.dispose()
     },
-    [can, glove, sleeve, drop, spot, material, water, wetMaterial],
+    [can, hand, forearm, upper, elbowBall, cloud, drop, spot, material, skin, water, cloudMaterial, wetMaterial],
   )
 
-  const arm = useRef<Group>(null)
-  const hand = useRef<Group>(null)
+  const rig = useRef<Group>(null)
+  const handRef = useRef<Group>(null)
   const canRef = useRef<Group>(null)
+  const forearmRef = useRef<Group>(null)
+  const upperRef = useRef<Group>(null)
+  const elbowRef = useRef<Group>(null)
+  const cloudRef = useRef<Group>(null)
   const drops = useRef<InstancedMesh>(null)
   const splashes = useRef<InstancedMesh>(null)
   const wets = useRef<InstancedMesh>(null)
@@ -170,16 +184,36 @@ function WateringHand({ radius, motion, heightAt, color }: WateringHandProps) {
   const invalidate = useThree((s) => s.invalidate)
   const camera = useThree((s) => s.camera)
 
-  // a mão fica à esquerda e um pouco atrás de quem olha (não tapa a ilha), virada pro centro,
-  // e anda um pedaço do círculo enquanto rega
+  // o braço fica à esquerda e um pouco atrás de quem olha (não tapa a ilha), com o bico pro
+  // centro, e anda um pedaço do círculo enquanto rega. O lado de onde o braço vem é o de trás
+  // (longe da câmera): ele sobe por trás do regador até a nuvem.
   const plan = useMemo(() => {
     const start = Math.atan2(camera.position.z, camera.position.x) + 2.15
-    // grande o bastante pra mão ler como mão (e não um pontinho no canto da ilha)
-    const scale = (0.5 + radius * 0.03) * 1.35
-    const ring = radius * 0.68
-    // a posição da câmera é lida só no começo: girar a câmera no meio não teleporta a mão
-    return { start, sweep: motion ? 0.55 : 0, scale, ring, hover: 1.85 + radius * 0.06 }
+    const scale = (0.5 + radius * 0.03) * 1.15
+    const ring = radius * 0.7
+    const x = Math.cos(start) * ring
+    const z = Math.sin(start) * ring
+    const yaw = Math.atan2(z, -x)
+    // o +z do braço, no mundo, depois de virar: se aponta pra câmera, espelha
+    const side = new Vector3(Math.sin(yaw), 0, Math.cos(yaw))
+    const toCamera = new Vector3(camera.position.x - x, 0, camera.position.z - z)
+    const mirror = side.dot(toCamera) > 0 ? -1 : 1
+    // pulso alto o bastante pro fundo do regador ficar ~0,7 acima do chão
+    const wristY = 0.7 / scale + 1.4
+    // a posição da câmera é lida só no começo: girar a câmera no meio não teleporta o braço
+    return { start, sweep: motion ? 0.5 : 0, scale, ring, mirror, rest: restPose(wristY), sky: 5 / scale }
   }, [radius, motion, camera])
+
+  const state = useMemo<ArmState>(
+    () => ({
+      shoulderLift: { x: plan.sky, v: 0 },
+      handLift: { x: plan.sky, v: 0 },
+      shoulderForward: { x: 0, v: 0 },
+      handForward: { x: 0, v: 0 },
+      roll: { x: 0, v: 0 },
+    }),
+    [plan],
+  )
 
   const pool = useMemo(() => {
     const random = rng(71)
@@ -196,6 +230,7 @@ function WateringHand({ radius, motion, heightAt, color }: WateringHandProps) {
     () => ({
       m: new Matrix4(),
       q: new Quaternion(),
+      q2: new Quaternion(),
       s: new Vector3(),
       tip: new Vector3(),
       ahead: new Vector3(),
@@ -204,9 +239,14 @@ function WateringHand({ radius, motion, heightAt, color }: WateringHandProps) {
       up: new Vector3(),
       n: new Vector3(),
       c: new Color(),
+      shoulder: new Vector3(),
+      elbow: new Vector3(),
+      wrist: new Vector3(),
+      bone: new Vector3(),
+      forearmRest: plan.rest.elbow.clone().sub(plan.rest.wrist).normalize(),
       zero: new Matrix4().makeScale(0, 0, 0),
     }),
-    [],
+    [plan],
   )
 
   useLayoutEffect(() => {
@@ -251,55 +291,99 @@ function WateringHand({ radius, motion, heightAt, color }: WateringHandProps) {
     else if (pool.wet.length < WET_SPOTS) pool.wet.push({ x, y, z, wet: 0.12 })
   }
 
+  /** Coloca um osso (cilindro de 1 de altura em +y) entre duas juntas, com um giro no próprio eixo. */
+  const placeBone = (bone: Group, from: Vector3, to: Vector3, twist: number, overlap = 0) => {
+    tmp.bone.subVectors(to, from)
+    const length = tmp.bone.length() + overlap
+    tmp.bone.divideScalar(Math.max(length, 1e-6))
+    tmp.q.setFromUnitVectors(UP, tmp.bone)
+    tmp.q2.setFromAxisAngle(tmp.bone, twist)
+    bone.position.copy(from)
+    bone.quaternion.copy(tmp.q2.multiply(tmp.q))
+    bone.scale.set(1, length, 1)
+  }
+
   useFrame((_, delta) => {
-    const a = arm.current
-    const h = hand.current
+    const r = rig.current
+    const h = handRef.current
     const c = canRef.current
+    const fa = forearmRef.current
+    const ua = upperRef.current
+    const el = elbowRef.current
+    const cl = cloudRef.current
     const dm = drops.current
     const sm = splashes.current
     const wm = wets.current
-    if (!a || !h || !c || !dm || !sm || !wm || age.current < 0) return
+    if (!r || !h || !c || !fa || !ua || !el || !cl || !dm || !sm || !wm || age.current < 0) return
     const dt = Math.min(delta, 0.05)
     age.current += dt
     const t = age.current
     const anyWet = pool.wet.some((w) => w.wet > 0.01)
     const anyWater = pool.drops.some((d) => d.alive) || pool.splashes.some((s) => s.alive)
-    if (t > WATER_TOTAL_S && !anyWet && !anyWater) {
+    const gone = t > WATER_TOTAL_S && state.shoulderLift.x > plan.sky * 0.9
+    if (gone && !anyWet && !anyWater) {
       age.current = -1
-      a.visible = false
+      r.visible = false
       return
     }
 
-    // ---- a mão: desce, inclina, despeja andando, desinclina, sobe
+    // ---- o braço: molas levando cada parte até o alvo da fase (armRig.ts)
+    const target = armTargets(t, plan.sky, motion)
+    stepSpring(state.shoulderLift, target.shoulderLift, SPRINGS.shoulderLift.hz, SPRINGS.shoulderLift.damping, dt)
+    stepSpring(state.handLift, target.handLift, SPRINGS.handLift.hz, SPRINGS.handLift.damping, dt)
+    stepSpring(state.shoulderForward, target.shoulderForward, SPRINGS.forward.hz, SPRINGS.forward.damping, dt)
+    stepSpring(state.handForward, target.handForward, SPRINGS.forward.hz * 0.85, SPRINGS.forward.damping, dt)
+    stepSpring(state.roll, target.roll, SPRINGS.roll.hz, SPRINGS.roll.damping, dt)
+
+    // o braço inteiro anda um pedaço do círculo enquanto rega (o ombro vai junto, então a mão
+    // faz arco naturalmente)
     const pour = smooth((t - T_POUR) / WATER_POUR_S)
     const angle = plan.start + plan.sweep * pour
     const x = Math.cos(angle) * plan.ring
     const z = Math.sin(angle) * plan.ring
     const ground = heightAt(clamp(x, -radius, radius) * 0.9, clamp(z, -radius, radius) * 0.9)
-    const descend = 1 - easeOut(t / WATER_ARRIVE_S)
-    const rise = easeIn((t - T_RISE) / (WATER_LEAVE_S - 0.45))
-    const bob = motion ? Math.sin(t * 2.1) * 0.04 : 0
-    a.position.set(x, ground + plan.hover + bob + (descend + rise) * 7, z)
-    a.rotation.set(0, Math.atan2(z, -x), 0) // o bico (+x da mão) aponta pro centro da ilha
-    a.scale.setScalar(plan.scale)
-    a.visible = t < WATER_TOTAL_S
+    r.position.set(x, ground, z)
+    r.rotation.set(0, Math.atan2(z, -x), 0) // o bico (+x) aponta pro centro da ilha
+    r.scale.set(plan.scale, plan.scale, plan.scale * plan.mirror)
+    r.visible = t < WATER_TOTAL_S + 1 || !gone
 
-    const tiltIn = smooth((t - T_TILT) / WATER_TILT_S)
-    const tiltOut = smooth((t - T_UNTILT) / 0.45)
-    // derrama um pouco mais no meio e balança de leve (mão de gente, não de robô)
-    const wobble = motion ? Math.sin(t * 5.3) * 0.035 + Math.sin(t * 1.7) * 0.03 : 0
-    const tilt = (TILT + 0.08 * Math.sin(pour * Math.PI)) * tiltIn * (1 - tiltOut)
-    h.rotation.set(0, 0, -tilt + wobble * tiltIn * (1 - tiltOut))
+    // juntas: o ombro (na nuvem) leva, o pulso segue, o cotovelo é o que a IK manda
+    const rest = plan.rest
+    const breathe = motion ? Math.sin(t * 1.6) * 0.012 : 0
+    tmp.shoulder.copy(rest.shoulder)
+    tmp.shoulder.y += state.shoulderLift.x + breathe
+    tmp.shoulder.x += state.shoulderForward.x
+    tmp.wrist.copy(rest.wrist)
+    tmp.wrist.y += state.handLift.x
+    tmp.wrist.x += state.handForward.x
+    solveElbow(tmp.shoulder, tmp.wrist, rest.pole, tmp.elbow)
 
-    // ---- água nova saindo do chuveirinho
-    const flow = smooth((tilt - TILT * 0.55) / (TILT * 0.35))
-    if (flow > 0 && t < T_UNTILT + 0.3) {
+    cl.position.copy(tmp.shoulder)
+    placeBone(ua, tmp.elbow, tmp.shoulder, 0)
+    // o antebraço gira junto com a mão (pronação), só que menos perto do cotovelo; ele passa
+    // um pouco do cotovelo e entra no braço, pra junta fechar sem bolinha saltada
+    placeBone(fa, tmp.wrist, tmp.elbow, state.roll.x * 0.55, 0.08)
+    el.position.copy(tmp.elbow)
+
+    // mão: gira no eixo do antebraço (o regador inclina) e acompanha só um pouco o antebraço
+    // quando ele sai da pose de descanso (o resto o pulso absorve, como num pulso de verdade)
+    tmp.dir.subVectors(tmp.elbow, tmp.wrist).normalize()
+    tmp.q.setFromUnitVectors(tmp.forearmRest, tmp.dir)
+    tmp.q2.identity().slerp(tmp.q, 0.45)
+    tmp.q.setFromAxisAngle(Z_AXIS, state.roll.x)
+    h.position.copy(tmp.wrist)
+    h.quaternion.copy(tmp.q2.multiply(tmp.q))
+
+    // ---- água nova saindo do chuveirinho: só quando o regador está inclinado de verdade
+    const tilt = -state.roll.x
+    const flow = smooth((tilt - POUR_ROLL * 0.55) / (POUR_ROLL * 0.35))
+    if (flow > 0) {
       c.updateWorldMatrix(true, false)
       tmp.tip.copy(SPOUT_TIP)
       c.localToWorld(tmp.tip)
       tmp.ahead.copy(SPOUT_TIP).addScaledVector(ROSE_AXIS, 0.2)
       c.localToWorld(tmp.ahead)
-      const parent = a.parent
+      const parent = r.parent
       if (parent) {
         parent.worldToLocal(tmp.tip)
         parent.worldToLocal(tmp.ahead)
@@ -313,21 +397,21 @@ function WateringHand({ radius, motion, heightAt, color }: WateringHandProps) {
         emitDebt.current -= 1
         const d = pool.drops[pool.nextDrop]
         pool.nextDrop = (pool.nextDrop + 1) % DROPS
-        const r = pool.random
-        const fan = 0.42 * Math.sqrt(r())
-        const fa = r() * TAU
-        const speed = (1.15 + r() * 0.35) * plan.scale * 1.45
+        const rnd = pool.random
+        const fan = 0.42 * Math.sqrt(rnd())
+        const fa2 = rnd() * TAU
+        const speed = (1.15 + rnd() * 0.35) * plan.scale * 1.45
         d.alive = true
-        d.size = 0.75 + r() * 0.5
-        d.p.copy(tmp.tip).addScaledVector(tmp.side, (r() - 0.5) * 0.06 * plan.scale).addScaledVector(tmp.up, (r() - 0.5) * 0.06 * plan.scale)
+        d.size = 0.75 + rnd() * 0.5
+        d.p.copy(tmp.tip).addScaledVector(tmp.side, (rnd() - 0.5) * 0.06 * plan.scale).addScaledVector(tmp.up, (rnd() - 0.5) * 0.06 * plan.scale)
         d.v
           .copy(tmp.dir)
-          .addScaledVector(tmp.side, Math.cos(fa) * fan)
-          .addScaledVector(tmp.up, Math.sin(fa) * fan)
+          .addScaledVector(tmp.side, Math.cos(fa2) * fan)
+          .addScaledVector(tmp.up, Math.sin(fa2) * fan)
           .normalize()
           .multiplyScalar(speed)
         // a gota nasce já um pouco andada no quadro (sem isso saem em "degraus" a cada quadro)
-        d.p.addScaledVector(d.v, r() * dt)
+        d.p.addScaledVector(d.v, rnd() * dt)
       }
     }
 
@@ -391,8 +475,8 @@ function WateringHand({ radius, motion, heightAt, color }: WateringHandProps) {
     const drying = t > T_UNTILT + 1.2
     pool.wet.forEach((w, i) => {
       if (drying) w.wet = Math.max(0, w.wet - dt / 6)
-      const r = 0.07 + 0.22 * Math.sqrt(w.wet)
-      tmp.s.set(r, 1, r)
+      const rr = 0.07 + 0.22 * Math.sqrt(w.wet)
+      tmp.s.set(rr, 1, rr)
       tmp.n.set(w.x, w.y + 0.012, w.z)
       wm.setMatrixAt(i, w.wet > 0.005 ? tmp.m.compose(tmp.n, tmp.q.identity(), tmp.s) : tmp.zero)
       wm.setColorAt(i, tmp.c.copy(WHITE).lerp(WET, Math.min(1, w.wet * 1.4)))
@@ -405,11 +489,21 @@ function WateringHand({ radius, motion, heightAt, color }: WateringHandProps) {
 
   return (
     <>
-      <group ref={arm} name="watering-hand" visible={false}>
-        {/* a manga e a nuvem ficam paradas; a mão (com o regador) gira no pulso */}
-        <mesh geometry={sleeve} material={material} castShadow />
-        <group ref={hand}>
-          <mesh geometry={glove} material={material} castShadow />
+      <group ref={rig} name="watering-arm" visible={false}>
+        <group ref={cloudRef}>
+          <mesh geometry={cloud} material={cloudMaterial} />
+        </group>
+        <group ref={upperRef}>
+          <mesh geometry={upper} material={skin} castShadow />
+        </group>
+        <group ref={elbowRef}>
+          <mesh geometry={elbowBall} material={skin} castShadow />
+        </group>
+        <group ref={forearmRef}>
+          <mesh geometry={forearm} material={skin} castShadow />
+        </group>
+        <group ref={handRef}>
+          <mesh geometry={hand} material={skin} castShadow name="watering-hand" />
           <group ref={canRef} position={CAN_OFFSET.toArray()}>
             <mesh geometry={can} material={material} castShadow name="watering-can" />
           </group>

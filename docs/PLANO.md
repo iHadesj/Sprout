@@ -1141,3 +1141,33 @@ Antes: campo e cerrado 14.474 triângulos e 21 chamadas; neve 21.610 e 24.
   samambaia e a franja rareiam um passo (até 20%), sem refazer nada: os tufos estão em ordem
   sorteada e a cena só desenha os primeiros (`InstancedMesh.count`). Sobrando fôlego, volta.
   Só liga com a cena rodando direto (no "reduzir movimento" ela desenha de vez em quando).
+
+### Regar mais humano (2026-12-02)
+
+Pedido: a seca deve ser substituída pelo broto, e a mão entortando pra regar ficou "uncanny".
+
+- [x] 1. Broto no lugar da seca (2026-12-02). `Plant.tsx`: seca com `revived_at` sai do
+  `PlantField` e o broto (`Resprouts`) nasce na posição dela, com a chuvinha de folhas
+  disfarçando a troca. No banco continua `dead` (estatística e "desistir mata" iguais).
+- [x] 2. Pesquisa (2026-12-02). Princípios usados: arcos; quebra sucessiva das juntas (ombro
+  começa, cotovelo segue, mão por último); aceleração e desaceleração; antecipação; continuidade
+  (nada para de repente: o peso assenta); IK de 2 ossos com "pole vector" pro cotovelo dobrar
+  sempre pro mesmo lado; despejar com o antebraço controlando altura e inclinação e o pulso só
+  no ajuste fino.
+- [x] 3. Braço novo (2026-12-02).
+  - `armRig.ts` (novo, com testes): esqueleto em proporção de gente (antebraço ~27 cm, braço
+    ~30 cm, aumentados 1,6× junto com a mão pra não parecer braço de criança perto do regador),
+    IK de 2 ossos, molas com passos pequenos e a linha do tempo dos alvos (descida com
+    desaceleração, antecipação, giro do antebraço, tremor bem leve, subida que sai devagar).
+  - `wateringHand.ts`: mão sem luva em medidas reais (palma 8,5 × 10 cm, dedos de 1,8 cm) fechada
+    na alça por cima, como num guidão; antebraço e braço facetados com a barriga do músculo no
+    lugar certo; cotovelo que não salta (bolinha saltada parecia boneco de madeira); nuvem.
+    Sem manga nem luva.
+  - `GiftEffects.tsx`: ombro escondido na nuvem, cotovelo pela IK, o antebraço gira no próprio
+    eixo pra inclinar (a mão acompanha o antebraço só 45%; o resto o pulso absorve); o braço vem
+    do lado de trás (longe da câmera), espelhado quando precisa. A água sai só quando o regador
+    está inclinado de verdade (pela mola, não pelo relógio).
+  - `giftTiming.ts`: fases novas (chega 1,7 s, inclina 0,7, despeja 2,6, desinclina 0,7, sobe 1,6).
+- [x] 4. Conferido quadro a quadro (2026-12-02), com relógio falso a 30 quadros por segundo, de
+  três ângulos (perfil, de trás e três-quartos): proporção, pegada, cotovelo, giro, assentar e
+  balançar no fim.
