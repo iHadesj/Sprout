@@ -35,7 +35,7 @@ export function useSceneMaterials({ yellow, motion, depth, night = 0, season = n
       plant: createPlantMaterial(),
       dead: createDeadPlantMaterial(),
       island: createFacetMaterial({ edge: 0.1, rim: 0.12 }),
-      grass: createFacetMaterial({ side: DoubleSide, wind: 1.1, edge: 0, rim: 0.1, lambert: true, translucency: 0.18 }),
+      grass: createFacetMaterial({ side: DoubleSide, wind: 1.1, edge: 0, rim: 0.1, lambert: true, translucency: 0.18, part: 1.2 }),
     }),
     [],
   )

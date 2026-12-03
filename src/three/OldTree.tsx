@@ -10,6 +10,7 @@ import { createFacetMaterial, type FacetMaterial } from './facetMaterial'
 import { heartGeometry } from './heart'
 import type { IslandShape } from './islandGeometry'
 import { OLD_TREE, oldTreeBandRadius, oldTreeGeometry } from './treeGeometry'
+import type { TouchHandlers } from './useHandTouch'
 
 /** Abertura (em radianos) do pedaço de casca com o entalhe. */
 const ARC = 1.7
@@ -38,11 +39,13 @@ interface OldTreeProps {
   motion: boolean
   /** jardim de neve: neve em cima da copa */
   snowy?: boolean
+  /** a copa segue o mouse (chacoalha quando ele passa) */
+  touch?: TouchHandlers
 }
 
 let nextPop = 0
 
-export function OldTree({ place, heightAt, material, motion, snowy = false }: OldTreeProps) {
+export function OldTree({ place, heightAt, material, motion, snowy = false, touch }: OldTreeProps) {
   const geometry = oldTreeGeometry(snowy)
   const carving = useMemo(() => carvingGeometry(), [])
   const carvingMaterial = useMemo(() => {
@@ -87,7 +90,7 @@ export function OldTree({ place, heightAt, material, motion, snowy = false }: Ol
 
   return (
     <group position={[place.x, heightAt(place.x, place.z), place.z]} name="old-tree">
-      <mesh geometry={geometry} material={material} castShadow receiveShadow />
+      <mesh geometry={geometry} material={material} castShadow receiveShadow {...touch} />
       <mesh
         geometry={carving}
         material={carvingMaterial}

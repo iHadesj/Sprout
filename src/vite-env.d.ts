@@ -22,6 +22,8 @@ interface Window {
   __sprout3d?: { scene: import('three').Scene; gl: import('three').WebGLRenderer; camera: import('three').Camera }
   /** Só em desenvolvimento: o relógio do cervinho da surpresa, pros testes E2E pararem num momento. */
   __sproutFawn?: { t: number; hold: boolean; hops: number; act: string; done: boolean }
+  /** dev: a mão passando pela ilha (useHandTouch), pra conferir nos testes E2E */
+  __sproutTouch?: { touch: number; stir: number; over: Set<string> }
   /** Só em desenvolvimento: o store do foco, pros testes E2E envelhecerem a sessão. */
   __sproutFocus?: typeof import('./stores/focusStore').useFocusStore
 }

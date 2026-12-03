@@ -27,8 +27,19 @@ const AXIS_Z = new Vector3(0, 0, 1)
 
 export interface FawnHandle {
   root: Group | null
-  /** aplica a pose; `look` = pra onde a cabeça vira pra achar a câmera (em relação ao corpo) */
-  apply: (pose: FawnPose, look: { yaw: number; pitch: number }) => void
+  /**
+   * aplica a pose; `look` = pra onde a cabeça vira pra achar a câmera (em relação ao corpo);
+   * `touch` = o mouse em cima dele, somado por cima da pose (o roteiro não muda)
+   */
+  apply: (pose: FawnPose, look: { yaw: number; pitch: number }, touch?: FawnTouch) => void
+}
+
+/** O mouse em cima do cervinho: as orelhas tremem e a cabeça tomba um pouco pro lado dele. */
+export interface FawnTouch {
+  /** tremelique de cada orelha agora (radianos, já com o amortecimento) */
+  flick: [number, number]
+  /** quanto a cabeça tomba pro lado do mouse (radianos, + = pra esquerda dele) */
+  tilt: number
 }
 
 interface FawnModelProps {
@@ -66,7 +77,7 @@ export function FawnModel({ ref, material, eyeMaterial, snowy }: FawnModelProps)
     get root() {
       return root.current
     },
-    apply(pose, look) {
+    apply(pose, look, touch) {
       const { pitch, y } = settle(pose)
       if (body.current) {
         body.current.position.y = RIG.pivotY + y
@@ -90,14 +101,15 @@ export function FawnModel({ ref, material, eyeMaterial, snowy }: FawnModelProps)
         q.setFromAxisAngle(AXIS_X, -pose.neck)
         q.multiply(turn.setFromAxisAngle(AXIS_Y, yaw * 0.62))
         q.multiply(turn.setFromAxisAngle(AXIS_X, pose.headPitch + look.pitch * pose.look))
-        q.multiply(turn.setFromAxisAngle(AXIS_Z, pose.headRoll))
+        q.multiply(turn.setFromAxisAngle(AXIS_Z, pose.headRoll + (touch?.tilt ?? 0)))
         head.current.quaternion.copy(q)
       }
       ears.current.forEach((ear, i) => {
         if (!ear) return
         const side = i === 0 ? 1 : -1
         const [open, spin, tip] = earAngles(pose.ears[i])
-        ear.rotation.set(tip, side * spin, -side * open)
+        const flick = touch?.flick[i] ?? 0
+        ear.rotation.set(tip + flick, side * (spin + flick * 0.6), -side * open)
       })
       eyes.current.forEach((eye) => eye?.scale.setY(1 - 0.92 * pose.blink))
       tail.current?.rotation.set(lerp(-2.7, -0.5, pose.tail), 0, pose.tailWag)
@@ -169,14 +181,37 @@ interface FawnProps {
   heightAt: IslandShape['heightAt']
   /** chamado quando ele some atrás da árvore */
   onDone: () => void
+  /** o mouse pode mexer com ele (cena viva e fora do foco) */
+  touchable?: boolean
 }
 
-export function Fawn({ plan, tree, heightAt, onDone, snowy }: FawnProps) {
+/** Uma orelha tremendo: rápida, amortecida em ~0,6 s; antes de começar e depois, parada
+ *  (fora da janela não calcula: sin(Infinity) é NaN, e a orelha sumiria). */
+function flickAt(t: number): number {
+  return t < 0 || t > 1 ? 0 : Math.sin(t * 42) * Math.exp(-t * 6) * 0.5
+}
+
+/**
+ * Avança o toque um quadro: tremelique (a orelha de lá vem 80 ms depois, mais fraca) e a cabeça
+ * tombando com transição enquanto o mouse está em cima.
+ */
+function feel(t: { since: number; over: boolean; side: number; tilt: number; pose: FawnTouch }, delta: number): FawnTouch {
+  t.since += delta
+  t.tilt += ((t.over ? 0.22 * t.side : 0) - t.tilt) * (1 - Math.exp(-delta * 8))
+  t.pose.flick[0] = flickAt(t.since)
+  t.pose.flick[1] = 0.7 * flickAt(t.since - 0.08)
+  t.pose.tilt = t.tilt
+  return t.pose
+}
+
+export function Fawn({ plan, tree, heightAt, onDone, snowy, touchable = false }: FawnProps) {
   const model = useRef<FawnHandle>(null)
   const { plane, coat, eye } = useFawnMaterials()
   const camera = useThree((s) => s.camera)
   const state = useRef({ t: 0, hold: false, hops: plan.hops, act: plan.show.act, done: false, heading: plan.enterHeading, look: { yaw: 0, pitch: 0 }, flee: null as FleePath | null, x: plan.start.x, z: plan.start.z })
   const scratch = useMemo(() => ({ cam: new Vector3(), normal: new Vector3(), point: new Vector3() }), [])
+  // o mouse em cima: há quanto tempo o tremelique começou, se ainda está em cima e de que lado
+  const touch = useRef({ since: Infinity, over: false, side: 1, tilt: 0, pose: { flick: [0, 0], tilt: 0 } as FawnTouch })
 
   useEffect(() => {
     // em desenvolvimento: dá pra parar o tempo e conferir cada momento (testes E2E)
@@ -249,8 +284,27 @@ export function Fawn({ plan, tree, heightAt, onDone, snowy }: FawnProps) {
     const k = 1 - Math.exp(-delta * 10)
     s.look.yaw += (yaw - s.look.yaw) * k
     s.look.pitch += (pitch - s.look.pitch) * k
-    model.current?.apply(now.pose, s.look)
+    model.current?.apply(now.pose, s.look, feel(touch.current, delta))
   })
 
-  return <FawnModel ref={model} material={coat} eyeMaterial={eye} snowy={snowy} />
+  return (
+    <group
+      onPointerOver={(event) => {
+        const t = touch.current
+        if (!touchable || event.pointerType !== 'mouse' || !model.current?.root?.visible) return
+        event.stopPropagation()
+        // de que lado do focinho o mouse chegou: a cabeça tomba pra lá
+        const local = model.current.root.worldToLocal(scratch.point.copy(event.point))
+        t.side = local.x >= 0 ? 1 : -1
+        // um tremelique por chegada (passar e voltar rápido não fica tremendo sem parar)
+        if (t.since > 0.6) t.since = 0
+        t.over = true
+      }}
+      onPointerOut={() => {
+        touch.current.over = false
+      }}
+    >
+      <FawnModel ref={model} material={coat} eyeMaterial={eye} snowy={snowy} />
+    </group>
+  )
 }

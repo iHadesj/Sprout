@@ -1308,3 +1308,51 @@ git), nos tamanhos 390×844, 1093×520, 1366×657, 1627×815 e 1920×970.
     celular. O ritmo ficou igual ao de antes, então não mexi.
   - typecheck, lint, test (267, 24 arquivos, com o `framing.test.ts`) e build passando.
 
+### Névoa e toque na ilha (2026-12-03)
+
+A ilha flutua alto, no céu: uma névoa macia embaixo dela (véu translúcido sobre as raízes) e a
+cena reagindo ao mouse. Decidido com o Edu: névoa macia (não nuvens facetadas) e, no cervinho,
+só orelhas e cabeça (o roteiro da surpresa não muda).
+Regras: nada se mexe sozinho na tela de foco (névoa parada, hover desligado); com "reduzir
+movimento" a névoa fica parada e não há hover; nenhum re-render do React por quadro.
+
+- [x] 1. Névoa macia embaixo da ilha — 2026-12-03.
+  - `Mist.tsx` (novo): 10 flocos (sprites, sempre de frente pra câmera) numa coroa um pouco
+    mais larga que a ilha, em duas alturas abaixo da beirada, na faixa em que a terra já se
+    dissolve no papel. Textura gerada em canvas: tufos redondos sobrepostos, brancos em cima e
+    branco-azulados embaixo (névoa da cor do papel sumiria, o canvas é transparente sobre ele).
+  - Fora do `<Float>`: a ilha balança e a névoa não, e é isso que dá a sensação de altura.
+    Deriva devagar só com a cena viva; parada no foco e com "reduzir movimento". De noite e
+    com chuva o véu puxa pro cinza-azulado. Um material por floco (opacidade própria).
+  - Primeira versão subia até a beirada da grama (brilho em cima da ilha); as duas camadas
+    desceram e os flocos ficaram mais achatados.
+- [x] 2. Hover na grama e nas árvores (ponteiro no shader do vento) — 2026-12-03.
+  - `facetMaterial.ts`: uniforms `uPointer`, `uTouch` (mouse em cima), `uStir` (agito, sobe
+    quando o mouse anda e acalma em ~1 s), `uPart` e `uRustle` (por material). O capim deita
+    pra longe do mouse num raio de 1 unidade, proporcional à altura (não ao quadrado, como o
+    vento: capim curto e alto abrem no mesmo ângulo) e achata um pouco. A copa perto do mouse
+    chacoalha conforme o agito, só nas partes com folha (`leafy`): o tronco fica firme.
+  - `useHandTouch.ts` (novo): segue o mouse no chão (`Island`) e nas árvores (`PlantField`,
+    `OldTree`), guarda o ponto e o agito numa ref e escreve nos uniforms no `useFrame`, sem
+    estado do React. O mais perto da câmera segura o evento (`stopPropagation`) e o "em cima"
+    é um conjunto de objetos (sair do chão atrás da copa não desliga o toque da copa). Só mouse;
+    desligado no foco e com "reduzir movimento".
+  - Conferido com A/B no mesmo quadro (a cena desenhada duas vezes, toque ligado e desligado):
+    o capim em volta do mouse deita e nada fora do raio muda. No SwiftShader a grama já vem
+    reduzida (`quality.ts`), então o efeito é mais denso num GPU de verdade.
+- [x] 3. Hover no cervinho: orelhas tremem e a cabeça inclina pro cursor — 2026-12-03.
+  - `Fawn.tsx`: o `apply` da pose ganhou um 3º argumento opcional (`FawnTouch`) somado por cima
+    da pose do roteiro: tremelique das orelhas (rápido, amortecido em ~0,6 s; a orelha de lá
+    vem 80 ms depois e mais fraca) e a cabeça tombando ~12° pro lado de onde o mouse chegou,
+    com transição, enquanto ele está em cima. Um tremelique por chegada. O roteiro da surpresa
+    não muda (ele continua a cena e some atrás da árvore no tempo de sempre).
+  - O tremelique só é calculado na janela dele: `sin(Infinity)` é NaN e a orelha sumiria.
+  - Conferido com o relógio do cervinho parado: mouse fora, e 60 ms, 200 ms e 900 ms em cima.
+- [x] 4. Conferência: prints, fps, typecheck, lint, test e build — 2026-12-03.
+  - fps (SwiftShader, 1366×657, sem a 1ª rodada): 10 flocos de névoa tiravam ~20% (cada um
+    pinta ~600×280 px translúcidos, quase 6× a área do canvas por quadro). Ficaram 6, menores
+    (a textura agora enche o quadro, e nenhum tufo é cortado pela borda dele, o que dava quina
+    reta) e rareando junto com o chão quando o monitor de desempenho aperta (até 3). Resultado:
+    normal 15,5/16 contra 17,2/17,6 sem névoa (−9%), cervinho 11,4/10,9 contra 12,2 (−8%). O
+    toque no shader não custa nada medível (sem névoa e com toque: igual ao de antes).
+  - typecheck, lint, test (267) e build passando.
