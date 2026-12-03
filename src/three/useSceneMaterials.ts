@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { DoubleSide } from 'three'
 import { mixHex } from './daylight'
-import { createDeadPlantMaterial, createFacetMaterial, createPlantMaterial, setRimTint, RIM_DAY, RIM_NIGHT, type FacetMaterial } from './facetMaterial'
+import { createDeadPlantMaterial, createFacetMaterial, createPlantMaterial, setRimTint, setSun, RIM_DAY, RIM_NIGHT, type FacetMaterial } from './facetMaterial'
+import type { Daylight } from './daylight'
 import type { SeasonLook } from './season'
 
 export interface SceneMaterials {
@@ -24,15 +25,17 @@ export interface SceneMaterialOptions {
   night?: number
   /** estação do ano: tinge a copa e, mais de leve, a grama */
   season?: SeasonLook | null
+  /** a luz da hora: o contraluz das folhas e da grama segue o sol */
+  light?: Daylight | null
 }
 
-export function useSceneMaterials({ yellow, motion, depth, night = 0, season = null }: SceneMaterialOptions): SceneMaterials {
+export function useSceneMaterials({ yellow, motion, depth, night = 0, season = null, light = null }: SceneMaterialOptions): SceneMaterials {
   const materials = useMemo<SceneMaterials>(
     () => ({
       plant: createPlantMaterial(),
       dead: createDeadPlantMaterial(),
       island: createFacetMaterial({ edge: 0.1, rim: 0.12 }),
-      grass: createFacetMaterial({ side: DoubleSide, wind: 1.1, edge: 0, rim: 0.1 }),
+      grass: createFacetMaterial({ side: DoubleSide, wind: 1.1, edge: 0, rim: 0.1, lambert: true, translucency: 0.18 }),
     }),
     [],
   )
@@ -70,6 +73,11 @@ export function useSceneMaterials({ yellow, motion, depth, night = 0, season = n
     const tint = mixHex(RIM_DAY, RIM_NIGHT, night)
     for (const material of Object.values(materials)) setRimTint(material, tint)
   }, [materials, night])
+
+  useEffect(() => {
+    if (!light) return
+    for (const material of [materials.plant, materials.grass]) setSun(material, light.direction, light.sun, light.sunIntensity)
+  }, [materials, light])
 
   useEffect(() => {
     const u = materials.island.userData.uniforms

@@ -1089,3 +1089,46 @@ Precisa rodar no Supabase de verdade (`supabase db push` ou colar no SQL Editor)
   na tela de foco, "focando junto com @fulano" parado (lá nada se mexe). No mural, `friend_feed`
   ganha `together`: por dia e por amigo, sessões concluídas que se cruzam 10 min ou mais. Não
   se aplaude e não dá ponto.
+
+### Vegetação e realismo (2026-12-02)
+
+Mais realismo no chão e nas plantas sem perder o desempenho nem o visual de papel facetado.
+Regra: tudo instanciado ou dentro da geometria da ilha; nada de luz nova nem pós-processamento.
+Medido antes e depois (triângulos, chamadas à GPU, FPS no Chrome por software, só pra comparar).
+
+Antes: campo e cerrado 14.474 triângulos e 21 chamadas; neve 21.610 e 24.
+
+- [x] 1. Gramado denso (2026-12-02). `meadow.ts` (novo): touceiras de lâminas de alturas e
+  inclinações diferentes (as altas curvadas, com 2 triângulos cada), nascendo em manchas de
+  ruído (`noise.ts`, novo, com testes): fechado num lugar, ralo no outro. Capim alto na beirada,
+  em volta das pedras (`buildIsland` agora devolve `rocks`) e perto das árvores grandes; nunca
+  perto de muda/semente (não pode tapar a planta da vez). Cor por tufo (`instanceColor`): manchas
+  secas, úmidas e mais escuro na sombra das copas (`useCanopies` no `GardenScene`). Cerrado:
+  capim-dourado alto com as cabecinhas de semente. Neve continua como estava.
+  - Grama passou a usar a versão Lambert do material facetado (sem especular): capim não brilha
+    e o pixel sai mais barato, o que importa com milhares de lâminas na tela.
+  - `quality.ts` (novo): aparelho com até 4 núcleos ou 4 GB fica com 60% da grama.
+- [x] 2. Chão com manchas (2026-12-02). `islandGeometry.ts`: a cor de cada vértice do topo vem de
+  manchas suaves (verde mais fechado/mais claro), partes secas (no cerrado, terra avermelhada) e
+  sombra úmida embaixo das copas. O sorteio antigo continua sendo feito na mesma ordem: as ilhas
+  de quem já tem jardim mantêm as mesmas pedras e o mesmo relevo.
+- [x] 3. Flores do campo e folhagem baixa (2026-12-02). `flora.ts` (novo): canteirinhos de 5 a 10
+  flores de um tipo só (na cor do jardim, margarida branca, botão-de-ouro), em vez de flores
+  soltas por igual; no campo, trevo nas partes úmidas (as mesmas manchas da grama) e 2 ou 3
+  samambaias na sombra de cada árvore grande. Tudo instanciado, longe das plantas da pessoa.
+- [x] 4. Contraluz e rajadas (2026-12-02). `facetMaterial.ts`:
+  - contraluz: com o sol atrás, folha e grama acendem verde-amareladas (luz atravessando folha
+    fina). Só onde é "leafy", com força por material (`translucency`: árvores 0.22, grama
+    0.18); o sol vem da luz da hora (`setSun`, chamado no `useSceneMaterials`).
+  - rajadas: uma onda larga e lenta atravessa a ilha na direção do vento; onde ela passa, o
+    balanço aumenta e tudo deita um pouco pro mesmo lado (a direção do vento é desfeita pela
+    rotação de cada tufo/árvore, senão cada um deitaria pra um lado).
+- [x] 5. Beirada e raízes (2026-12-02). Franja de capim caindo pela borda (`fringeGeometry` e
+  `planFringe` em `meadow.ts`, com o material da grama, então amarela junto) e raízes tortas
+  penduradas embaixo da ilha (`islandGeometry.ts`, sorteio próprio, faces viradas pra fora),
+  sumindo no papel com a terra.
+- [x] 6. Desempenho (2026-12-02). Monitor de desempenho da cena (`PerformanceMonitor` do drei no
+  `GardenScene`): se o aparelho não segura ~45 quadros por segundo, a grama, o trevo, a
+  samambaia e a franja rareiam um passo (até 20%), sem refazer nada: os tufos estão em ordem
+  sorteada e a cena só desenha os primeiros (`InstancedMesh.count`). Sobrando fôlego, volta.
+  Só liga com a cena rodando direto (no "reduzir movimento" ela desenha de vez em quando).

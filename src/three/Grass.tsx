@@ -1,5 +1,7 @@
-// Grama instanciada: uma geometria de tufo desenhada centenas de vezes numa só chamada
-// à GPU (InstancedMesh). Junto, florzinhas na cor do jardim espalhadas pela grama.
+// Grama instanciada: cada tipo de tufo é uma geometria desenhada centenas de vezes numa só
+// chamada à GPU (InstancedMesh). No campo e no cerrado, o gramado em manchas (meadow.ts):
+// capim baixo forrando e capim alto nas bordas, pedras e troncos, com cor por tufo. Junto,
+// florzinhas na cor do jardim espalhadas pela grama.
 // Na neve: pouco capim seco, montinhos de neve e flores de neve (edelvais branca,
 // campainha-branca pendurada e açafrão na cor do jardim).
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
@@ -9,6 +11,9 @@ import type { FacetMaterial } from './facetMaterial'
 import { BIOME_COLORS, type IslandShape, type Spot } from './islandGeometry'
 import { MeshBuilder } from './meshBuilder'
 import { rng } from './random'
+import { buttercupGeometry, cloverGeometry, daisyGeometry, fernGeometry, planFlora } from './flora'
+import { fringeGeometry, meadowGeometries, planFringe, planMeadow, type Canopy, type MeadowInstance } from './meadow'
+import { groundDetail } from './quality'
 import { gem } from './treeGeometry'
 import type { SceneMaterials } from './useSceneMaterials'
 
@@ -21,9 +26,23 @@ interface GrassProps {
   spots: Spot[]
   heightAt: IslandShape['heightAt']
   materials: SceneMaterials
+  /** árvores grandes: o capim sobe e escurece na sombra delas */
+  canopies?: Canopy[]
+  /** pedras do topo da ilha: capim alto em volta */
+  rocks?: IslandShape['rocks']
+  /** contorno do topo: capim caindo pela beirada */
+  rim?: IslandShape['rim']
+  /**
+   * Quanto do gramado desenhar agora (0 a 1). Quem decide é o monitor de desempenho da cena:
+   * se o aparelho não segura o ritmo, a grama fica mais rala (sem refazer nada, só desenha
+   * menos tufos); quando sobra fôlego, volta.
+   */
+  share?: number
 }
 
 const TAU = Math.PI * 2
+const NO_CANOPIES: Canopy[] = []
+const NO_ROCKS: IslandShape['rocks'] = []
 
 function tuftGeometry(biome: Biome): BufferGeometry {
   const [dark, light] = BIOME_COLORS[biome].grass.map((c) => new Color(c))
@@ -188,7 +207,7 @@ function scatter(count: number, radius: number, seed: number, spots: Spot[], min
   return matrices
 }
 
-function Instances({ geometry, material, matrices, name }: { geometry: BufferGeometry; material: FacetMaterial; matrices: Matrix4[]; name: string }) {
+function Instances({ geometry, material, matrices, name, share = 1 }: { geometry: BufferGeometry; material: FacetMaterial; matrices: Matrix4[]; name: string; share?: number }) {
   const ref = useRef<InstancedMesh>(null)
   useLayoutEffect(() => {
     const mesh = ref.current
@@ -197,38 +216,91 @@ function Instances({ geometry, material, matrices, name }: { geometry: BufferGeo
     mesh.instanceMatrix.needsUpdate = true
     mesh.computeBoundingSphere()
   }, [matrices])
+  useLayoutEffect(() => {
+    const mesh = ref.current
+    if (mesh) mesh.count = Math.round(matrices.length * Math.min(1, Math.max(0, share)))
+  }, [matrices, share])
+  if (matrices.length === 0) return null
   return <instancedMesh key={matrices.length} ref={ref} args={[geometry, material, matrices.length]} receiveShadow name={name} />
 }
 
-export function Grass({ radius, biome, color, seed, spots, heightAt, materials }: GrassProps) {
+/**
+ * Igual ao Instances, mas com uma cor por tufo (multiplica a cor da geometria). A cor tem
+ * que existir antes do primeiro desenho: é ela que liga o "instanceColor" no shader.
+ */
+function TintedInstances({ geometry, material, items, name, share = 1 }: { geometry: BufferGeometry; material: FacetMaterial; items: MeadowInstance[]; name: string; share?: number }) {
+  const ref = useRef<InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const mesh = ref.current
+    if (!mesh) return
+    items.forEach((item, i) => {
+      mesh.setMatrixAt(i, item.matrix)
+      mesh.setColorAt(i, item.color)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }, [items])
+  // os tufos estão em ordem sorteada: desenhar só os primeiros rareia por igual, sem buracos
+  useLayoutEffect(() => {
+    const mesh = ref.current
+    if (mesh) mesh.count = Math.round(items.length * Math.min(1, Math.max(0, share)))
+  }, [items, share])
+  if (items.length === 0) return null
+  return <instancedMesh key={items.length} ref={ref} args={[geometry, material, items.length]} receiveShadow name={name} />
+}
+
+export function Grass(props: GrassProps) {
+  if (props.biome === 'neve') return <SnowGrass {...props} />
+  return <Meadow {...props} biome={props.biome} />
+}
+
+/** Neve: capim seco ralo furando a neve, montinhos e as flores de neve (como antes). */
+function SnowGrass({ radius, biome, color, seed, spots, heightAt, materials }: GrassProps) {
   const tuft = useMemo(() => tuftGeometry(biome), [biome])
-  const flower = useMemo(() => flowerGeometry(color), [color])
   useEffect(() => () => tuft.dispose(), [tuft])
-  useEffect(() => () => flower.dispose(), [flower])
-
-  const tuftCount = biome === 'neve' ? 8 + radius * radius : 40 + 8 * radius * radius
-  const tufts = useMemo(
-    () => scatter(Math.round(tuftCount), radius * 0.93, seed, spots, 0.3, heightAt),
-    [radius, seed, spots, tuftCount, heightAt],
-  )
-  const flowers = useMemo(
-    () => scatter(Math.round(4 + radius * 2.5), radius * 0.86, seed + 1, spots, 0.45, heightAt),
-    [radius, seed, spots, heightAt],
-  )
-
-  if (biome === 'neve') {
-    return (
-      <group name="grass">
-        <Instances geometry={tuft} material={materials.grass} matrices={tufts} name="grass-tufts" />
-        <SnowExtras radius={radius} color={color} seed={seed} spots={spots} heightAt={heightAt} materials={materials} />
-      </group>
-    )
-  }
-
+  const tufts = useMemo(() => scatter(Math.round(8 + radius * radius), radius * 0.93, seed, spots, 0.3, heightAt), [radius, seed, spots, heightAt])
   return (
     <group name="grass">
       <Instances geometry={tuft} material={materials.grass} matrices={tufts} name="grass-tufts" />
-      <Instances geometry={flower} material={materials.plant} matrices={flowers} name="grass-flowers" />
+      <SnowExtras radius={radius} color={color} seed={seed} spots={spots} heightAt={heightAt} materials={materials} />
+    </group>
+  )
+}
+
+/**
+ * Campo e cerrado: o gramado em manchas (capim baixo + alto), os canteirinhos de flor (na cor
+ * do jardim, brancos e amarelos) e, no campo, trevo nas partes úmidas e samambaia na sombra.
+ */
+function Meadow({ radius, biome, color, seed, spots, heightAt, materials, canopies = NO_CANOPIES, rocks = NO_ROCKS, rim, share = 1 }: GrassProps & { biome: 'campo' | 'cerrado' }) {
+  const tufts = useMemo(() => ({ ...meadowGeometries(biome), fringe: fringeGeometry(biome) }), [biome])
+  const flower = useMemo(() => flowerGeometry(color), [color])
+  const wild = useMemo(() => ({ white: daisyGeometry('#fbfaf4', 9, 0.07), yellow: buttercupGeometry(), clover: cloverGeometry(), fern: fernGeometry() }), [])
+  useEffect(() => () => Object.values(tufts).forEach((g) => g.dispose()), [tufts])
+  useEffect(() => () => flower.dispose(), [flower])
+  useEffect(() => () => Object.values(wild).forEach((g) => g.dispose()), [wild])
+
+  const detail = groundDetail()
+  const meadow = useMemo(
+    () => planMeadow({ radius, seed, biome, spots, canopies, rocks, heightAt, detail }),
+    [radius, seed, biome, spots, canopies, rocks, heightAt, detail],
+  )
+  const flora = useMemo(
+    () => planFlora({ radius, seed, biome, spots, canopies, heightAt, detail }),
+    [radius, seed, biome, spots, canopies, heightAt, detail],
+  )
+  const fringe = useMemo(() => (rim ? planFringe(rim, seed, detail) : []), [rim, seed, detail])
+
+  return (
+    <group name="grass">
+      <TintedInstances geometry={tufts.short} material={materials.grass} items={meadow.short} name="grass-short" share={share} />
+      <TintedInstances geometry={tufts.tall} material={materials.grass} items={meadow.tall} name="grass-tall" share={share} />
+      <TintedInstances geometry={tufts.fringe} material={materials.grass} items={fringe} name="grass-fringe" share={share} />
+      <Instances geometry={flower} material={materials.plant} matrices={flora.garden} name="grass-flowers" />
+      <Instances geometry={wild.white} material={materials.plant} matrices={flora.white} name="wild-daisies" />
+      <Instances geometry={wild.yellow} material={materials.plant} matrices={flora.yellow} name="wild-buttercups" />
+      <Instances geometry={wild.clover} material={materials.grass} matrices={flora.clover} name="clover" share={share} />
+      <Instances geometry={wild.fern} material={materials.grass} matrices={flora.ferns} name="ferns" share={share} />
     </group>
   )
 }

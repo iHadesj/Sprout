@@ -3,7 +3,7 @@
 // que não mostram o jardim não precisam baixá-lo.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { ContactShadows, Float, OrbitControls } from '@react-three/drei'
+import { ContactShadows, Float, OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import { useReducedMotion } from 'motion/react'
 import { NeutralToneMapping, Vector3 } from 'three'
 import { biomeOf } from '../features/gardens/gardenOptions'
@@ -29,6 +29,7 @@ import { FOV, frameCamera, frameDistance } from './framing'
 import { clamp, hashString } from './random'
 import { useSceneMaterials } from './useSceneMaterials'
 import { useSpots } from './useSpots'
+import type { Canopy } from './meadow'
 
 export interface GardenSceneProps {
   garden: Garden
@@ -144,10 +145,14 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
     const day = seasonalLight(daylightAt(hour, biome), season.warmth)
     return raining ? overcast(day) : day
   }, [hour, biome, raining, season])
-  const materials = useSceneMaterials({ yellow: neglected ? 0.85 : 0, motion, depth, night: light.night, season })
+  const materials = useSceneMaterials({ yellow: neglected ? 0.85 : 0, motion, depth, night: light.night, season, light })
   // a ilha (e a altura do chão) só é recalculada quando alguma planta nasce num lugar novo
   const spots = useSpots(plants)
-  const island = useMemo(() => buildIsland(radius, biome, garden.color, seed, spots), [radius, biome, garden.color, seed, spots])
+  const canopies = useCanopies(plants)
+  // quanto do gramado desenhar: começa cheio e o monitor rareia se o aparelho não aguentar
+  const [groundShare, setGroundShare] = useState(1)
+  const onPerformance = useCallback(({ factor }: { factor: number }) => setGroundShare(GROUND_MIN + (1 - GROUND_MIN) * factor), [])
+  const island = useMemo(() => buildIsland(radius, biome, garden.color, seed, spots, canopies), [radius, biome, garden.color, seed, spots, canopies])
   useDevExpose()
 
   // Surpresa: a árvore velha e, a cada vez que o jardim abre, o cervinho que corre pra trás dela.
@@ -178,10 +183,24 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
   return (
     <>
       <SceneLights radius={radius} biome={biome} light={light} />
+      {/* só com a cena rodando direto: no "reduzir movimento" ela desenha um quadro de vez em quando e pareceria lenta */}
+      {motion && <PerformanceMonitor factor={1} step={0.25} bounds={groundBounds} onChange={onPerformance} />}
 
       <Float enabled={motion} speed={1} rotationIntensity={0.12} floatIntensity={0.35} floatingRange={[-0.06, 0.06]}>
         <Island shape={island} material={materials.island} />
-        <Grass radius={radius} biome={biome} color={garden.color} seed={seed} spots={spots} heightAt={island.heightAt} materials={materials} />
+        <Grass
+          radius={radius}
+          biome={biome}
+          color={garden.color}
+          seed={seed}
+          spots={spots}
+          heightAt={island.heightAt}
+          materials={materials}
+          canopies={canopies}
+          rocks={island.rocks}
+          rim={island.rim}
+          share={groundShare}
+        />
         <PlantField plants={plants} color={garden.color} biome={biome} lodDistance={radius * 2 + 8} heightAt={island.heightAt} materials={materials} />
         <Resprouts plants={plants} heightAt={island.heightAt} material={materials.plant} />
         {growing && (
@@ -385,6 +404,36 @@ function useAdultBursts(plants: Plant[], color: string) {
 }
 
 const REVIVE_GREEN = '#86c46a'
+
+/** Menor fração do gramado que o monitor de desempenho deixa (rala, mas não careca). */
+const GROUND_MIN = 0.2
+/**
+ * Abaixo do primeiro número de quadros por segundo (na maior parte de ~2,5 s), a grama rareia
+ * um passo; acima do segundo, volta um passo. Tela de 120 Hz tem a régua dela.
+ */
+const groundBounds = (refreshRate: number): [number, number] => (refreshRate > 100 ? [72, 108] : [45, 57])
+
+/**
+ * Árvores com copa (adultas e jovens, vivas): embaixo delas o chão fica mais escuro e úmido e
+ * o capim sobe. Só muda quando uma árvore cresce de estágio, nasce ou morre (a lista é
+ * comparada pelo conteúdo, pra ilha e a grama não serem refeitas a cada render).
+ */
+function useCanopies(plants: Plant[]): Canopy[] {
+  const key = plants
+    .filter((p) => p.status !== 'dead' && p.growth >= 7)
+    .map((p) => `${p.position_x.toFixed(3)},${p.position_z.toFixed(3)},${p.status === 'grown' ? 1 : 0},${p.species === 'pinheiro' ? 1 : 0}`)
+    .join('|')
+  return useMemo(
+    () =>
+      key
+        ? key.split('|').map((item) => {
+            const [x, z, adult, conifer] = item.split(',').map(Number)
+            return { x, z, r: (adult ? 0.78 : 0.52) * (conifer ? 0.75 : 1) }
+          })
+        : [],
+    [key],
+  )
+}
 
 /** Em desenvolvimento, deixa a cena acessível no console (e pros testes E2E). */
 function useDevExpose() {

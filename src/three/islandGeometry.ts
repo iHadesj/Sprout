@@ -4,10 +4,16 @@
 // polígono certinho de 9 lados). A cor do jardim tinge levemente a grama.
 // Além da geometria, devolve `heightAt(x, z)`: a altura do chão em qualquer ponto do topo,
 // pra plantas, grama e pedras pousarem no relevo em vez de flutuar ou afundar.
+// O chão não é de uma cor só: manchas suaves (ruído) de verde mais fechado e mais claro, partes
+// secas (no cerrado, a terra avermelhada aparecendo) e, debaixo das copas, mais escuro e úmido.
+// As manchas usam ruído, não o rng: assim a ilha de quem já tem jardim continua com as mesmas
+// pedras e o mesmo relevo (o rng segue sendo chamado na mesma ordem de antes).
 import { BufferGeometry, Color, IcosahedronGeometry, Vector3 } from 'three'
 import type { Biome } from '../features/gardens/gardenOptions'
+import type { Canopy } from './meadow'
 import { MeshBuilder } from './meshBuilder'
-import { rng } from './random'
+import { patches } from './noise'
+import { rng, smooth } from './random'
 
 const TAU = Math.PI * 2
 const SIDES = 22
@@ -20,6 +26,10 @@ export interface Spot {
 export interface IslandShape {
   geometry: BufferGeometry
   heightAt: (x: number, z: number) => number
+  /** pedras do topo (a grama cresce mais alta em volta delas) */
+  rocks: { x: number; z: number; size: number }[]
+  /** contorno do topo (anel de fora): o capim que cai pela beirada nasce aqui */
+  rim: Vector3[]
 }
 
 export const BIOME_COLORS: Record<Biome, { top: [string, string]; rim: string; grass: [string, string] }> = {
@@ -32,6 +42,9 @@ export const BIOME_COLORS: Record<Biome, { top: [string, string]; rim: string; g
 /** Faixas de terra e rocha, de cima pra baixo (alternando, como estratos). */
 const EARTH = ['#8a6444', '#c99c6c', '#a77a55', '#dbb383', '#98704e', '#bf9568'].map((c) => new Color(c))
 const ROCK = [new Color('#9a9187'), new Color('#b7aea2')]
+/** chão seco: no cerrado a terra avermelhada aparece; no campo a grama só amarela */
+const CERRADO_SOIL = new Color('#c48a57')
+const CAMPO_DRY = new Color('#c2c27a')
 
 /** Raio da ilha: cabe a planta mais distante do centro com folga (arredondado de 0,25 em 0,25). */
 export function islandRadius(plants: Spot[]): number {
@@ -44,7 +57,7 @@ export function islandDepth(radius: number): number {
   return 0.75 + radius * 0.08
 }
 
-export function buildIsland(radius: number, biome: Biome, gardenColor: string, seed: number, plants: Spot[]): IslandShape {
+export function buildIsland(radius: number, biome: Biome, gardenColor: string, seed: number, plants: Spot[], canopies: Canopy[] = []): IslandShape {
   const random = rng(seed)
   const b = new MeshBuilder(random, 0.05)
   const palette = BIOME_COLORS[biome]
@@ -53,6 +66,19 @@ export function buildIsland(radius: number, biome: Biome, gardenColor: string, s
   // a cor do jardim tinge o chão de leve (na neve, quase nada: neve é branca)
   const grassColors = palette.top.map((c) => new Color(c).lerp(tint, biome === 'neve' ? 0.015 : 0.07))
   const pickGrass = () => grassColors[random() < 0.5 ? 0 : 1]
+  const tone = patches(seed + 3, 0.55)
+  const dryness = patches(seed + 19, 0.45) // a mesma das manchas secas da grama
+  const dryColor = biome === 'cerrado' ? CERRADO_SOIL : CAMPO_DRY
+  const shadeTint = new Color()
+  /** Cor do chão num vértice: mancha + seca + sombra úmida das copas (+ um tico do sorteio de antes). */
+  const groundColor = (p: Vector3) => {
+    const picked = pickGrass() // continua sorteando: mantém a sequência do rng (pedras e relevo iguais)
+    const color = grassColors[0].clone().lerp(grassColors[1], smooth(0.22, 0.78, tone(p.x, p.z))).lerp(picked, 0.3)
+    color.lerp(dryColor, smooth(0.6, 0.86, dryness(p.x, p.z)) * (biome === 'cerrado' ? 0.6 : 0.32))
+    let shade = 0
+    for (const c of canopies) shade = Math.max(shade, 1 - smooth(c.r * 0.35, c.r * 1.35, Math.hypot(c.x - p.x, c.z - p.z)))
+    return color.multiply(shadeTint.setRGB(1 - 0.22 * shade, 1 - 0.1 * shade, 1 - 0.2 * shade))
+  }
   const up = new Vector3(0, 1, 0)
   const depth = islandDepth(radius)
 
@@ -89,7 +115,7 @@ export function buildIsland(radius: number, biome: Biome, gardenColor: string, s
     if (snowy) {
       b.triangleFacing(a, c, d, up, snowColor(a), snowColor(c), snowColor(d))
     } else {
-      b.triangleFacing(a, c, d, up, pickGrass(), pickGrass(), pickGrass())
+      b.triangleFacing(a, c, d, up, groundColor(a), groundColor(c), groundColor(d))
     }
   }
   const center = new Vector3(0, snowy ? 0.24 : 0.06, 0)
@@ -153,14 +179,77 @@ export function buildIsland(radius: number, biome: Biome, gardenColor: string, s
     b.triangleFacing(previous[i], tip, previous[next], out, EARTH[5])
   }
 
-  rocks(b, radius, plants, heightAt, random, biome === 'neve')
-  return { geometry: b.build(), heightAt }
+  const stones = rocks(b, radius, plants, heightAt, random, biome === 'neve')
+  roots(b, top[rings - 1], depth, seed)
+  return { geometry: b.build(), heightAt, rocks: stones, rim: top[rings - 1].map((p) => p.clone()) }
 }
 
 const SNOW_TOP = new Color('#f6f9fc')
+const ROOT = [new Color('#4a3122'), new Color('#6b4a32'), new Color('#8a6646')]
+
+/**
+ * Raízes penduradas embaixo da ilha: saem da terra logo abaixo do lábio de grama, descem
+ * tortas e afinando, e somem no papel junto com a terra (o shader dissolve tudo lá embaixo).
+ * Sorteio próprio (não mexe na sequência das pedras e do relevo).
+ */
+function roots(b: MeshBuilder, rim: Vector3[], depth: number, seed: number) {
+  const random = rng(seed + 97)
+  const count = 5 + Math.floor(rim.length / 5)
+  for (let n = 0; n < count; n++) {
+    const i = Math.floor(random() * rim.length)
+    const p = rim[i].clone().lerp(rim[(i + 1) % rim.length], random())
+    const out = new Vector3(p.x, 0, p.z).normalize()
+    const side = new Vector3(-out.z, 0, out.x)
+    const start = new Vector3(p.x * 0.95, -0.3, p.z * 0.95)
+    const length = depth * (0.45 + random() * 0.7)
+    const points: Vector3[] = []
+    const steps = 6
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps
+      // sai um pouco pra fora, depois cai quase reto, balançando de lado
+      points.push(
+        start
+          .clone()
+          .addScaledVector(out, 0.1 * Math.sin(t * Math.PI * 0.6) + (random() - 0.5) * 0.03)
+          .addScaledVector(side, Math.sin(t * 5 + n) * 0.04)
+          .setY(start.y - length * t),
+      )
+    }
+    const thick = 0.024 + random() * 0.016
+    rootTube(b, points, (f) => thick * (1 - f * 0.8), (f) => ROOT[f < 0.3 ? 0 : f < 0.7 ? 1 : 2])
+  }
+}
+
+/**
+ * Tubinho de 5 lados com as faces sempre viradas pra fora (o material da ilha só desenha a
+ * frente; o `tube` das árvores conta com o material de dois lados).
+ */
+function rootTube(b: MeshBuilder, points: Vector3[], radiusAt: (f: number) => number, colorAt: (f: number) => Color) {
+  const sides = 5
+  const rings = points.map((p, j) => {
+    const f = j / (points.length - 1)
+    const r = radiusAt(f)
+    return Array.from({ length: sides }, (_, i) => {
+      const a = (i / sides) * TAU + j * 0.5
+      return new Vector3(p.x + Math.cos(a) * r, p.y, p.z + Math.sin(a) * r)
+    })
+  })
+  for (let j = 0; j < rings.length - 1; j++) {
+    const axis = points[j].clone().lerp(points[j + 1], 0.5)
+    const [c0, c1] = [colorAt(j / (rings.length - 1)), colorAt((j + 1) / (rings.length - 1))]
+    for (let i = 0; i < sides; i++) {
+      const n = (i + 1) % sides
+      const [a, c, d, e] = [rings[j][i], rings[j][n], rings[j + 1][i], rings[j + 1][n]]
+      const out = a.clone().add(e).multiplyScalar(0.5).sub(axis)
+      b.triangleFacing(a, c, e, out, c0, c0, c1)
+      b.triangleFacing(a, e, d, out, c0, c1, c1)
+    }
+  }
+}
 
 /** Algumas pedras perto da borda, longe das plantas (na neve, com neve em cima). */
 function rocks(b: MeshBuilder, radius: number, plants: Spot[], heightAt: IslandShape['heightAt'], random: () => number, snowy: boolean) {
+  const placed: IslandShape['rocks'] = []
   const ico = new IcosahedronGeometry(1, 0)
   const pos = ico.getAttribute('position')
   const count = 3 + Math.floor(radius / 2)
@@ -188,8 +277,10 @@ function rocks(b: MeshBuilder, radius: number, plants: Spot[], heightAt: IslandS
         const color = snowy && y > base.y + size * 0.22 ? SNOW_TOP : ROCK[y > base.y + size * 0.1 ? 1 : 0]
         b.triangleFacing(a, c, d, facing, color)
       }
+      placed.push({ x, z, size })
       break
     }
   }
   ico.dispose()
+  return placed
 }

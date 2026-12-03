@@ -2,7 +2,11 @@
 // O low poly aqui é proposital, então o shader realça as facetas em vez de escondê-las:
 // - um fio de luz nas arestas de cada triângulo (atributo "bary" do MeshBuilder);
 // - brilho de contorno (fresnel): as bordas viradas pro lado contrário da câmera acendem;
-// - vento: o topo balança e a base fica parada, cada árvore com sua própria fase;
+// - vento: o topo balança e a base fica parada, cada árvore com sua própria fase; por cima,
+//   rajadas: uma onda larga que atravessa a ilha na direção do vento e deita tudo um pouco
+//   pro mesmo lado quando passa (campo de verdade "ondula", não treme cada tufo sozinho);
+// - contraluz nas folhas: com o sol atrás da folha, ela acende verde-amarelada, como luz
+//   atravessando uma folha fina (só nas partes "leafy", e só nos materiais que pedem);
 // - dissolver no papel: abaixo de certa altura, a cor vai virando a cor da página (a terra
 //   embaixo da ilha some como uma aquarela, em vez de terminar num bico duro);
 // - grão de papel: o mesmo ruído fraco do fundo da página (`--grain`), por cima da cor final.
@@ -10,9 +14,11 @@
 //   tinta impressa numa folha. Sem isso a ilha parecia colada na página, lisa demais.
 //
 // O código extra é injetado no MeshStandardMaterial do three (onBeforeCompile), então luz,
-// sombra e neblina continuam funcionando. Na cor ele ainda faz:
+// sombra e neblina continuam funcionando. A grama usa a versão Lambert do mesmo material:
+// sem o brilho especular (que capim nem tem), a luz custa bem menos por pixel, e são milhares
+// de lâminas cobrindo a ilha. Na cor ele ainda faz:
 // dessaturar (murchar), puxar pro bege (seca), amarelar (jardim esquecido) e brilhar (cresceu).
-import { Color, DoubleSide, FrontSide, MeshStandardMaterial, Vector3, type Side } from 'three'
+import { Color, DoubleSide, FrontSide, MeshLambertMaterial, MeshStandardMaterial, Vector3, type Side } from 'three'
 
 export interface FacetUniforms {
   /** 1 = cores normais, 0 = tudo cinza */
@@ -44,6 +50,12 @@ export interface FacetUniforms {
   uGrain: { value: number }
   /** 1 ÷ densidade de pixels da tela: o grão fica do mesmo tamanho em tela comum e retina */
   uGrainScale: { value: number }
+  /** direção de onde o sol vem (no mundo, normalizada) */
+  uSunDir: { value: Vector3 }
+  /** cor do sol já multiplicada pela força dele */
+  uSunColor: { value: Color }
+  /** quanto a luz atravessa as folhas quando o sol está atrás (0 = nada) */
+  uTranslucency: { value: number }
 }
 
 /** Cor do papel da prancha (--paper-card), já no espaço de cor da tela. */
@@ -61,7 +73,7 @@ function grainScale(): number {
   return 1 / Math.min(Math.max(ratio, 1), 2)
 }
 
-export type FacetMaterial = MeshStandardMaterial & {
+export type FacetMaterial = (MeshStandardMaterial | MeshLambertMaterial) & {
   userData: {
     uniforms: FacetUniforms
     /** força do brilho de contorno, guardada pra poder trocar só a cor dele depois */
@@ -77,7 +89,14 @@ interface FacetOptions {
   wind?: number
   edge?: number
   rim?: number
+  /** luz difusa só (sem especular): mais barata, pra grama e folhagem baixa */
+  lambert?: boolean
+  /** contraluz nas folhas (0 = desligado) */
+  translucency?: number
 }
+
+/** Sol do meio-dia, pra quem não passa a luz da hora (login, viveiro). */
+const NOON_SUN = new Vector3(0.34, 0.81, 0.47).normalize()
 
 /** Cor do brilho de contorno de dia: luz quente batendo de raspão na borda das folhas. */
 export const RIM_DAY = '#fff0cc'
@@ -108,15 +127,22 @@ export function createFacetMaterial(options: FacetOptions = {}): FacetMaterial {
     uPaper: { value: PAPER.clone() },
     uGrain: { value: GRAIN },
     uGrainScale: { value: grainScale() },
+    uSunDir: { value: NOON_SUN.clone() },
+    uSunColor: { value: new Color('#ffe6bd').multiplyScalar(2.9) },
+    uTranslucency: { value: options.translucency ?? 0 },
   }
 
-  const material = new MeshStandardMaterial({
-    vertexColors: true,
-    flatShading: true,
-    roughness: options.roughness ?? 0.85,
-    metalness: 0,
-    side: options.side ?? FrontSide,
-  }) as FacetMaterial
+  const material = (
+    options.lambert
+      ? new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: options.side ?? FrontSide })
+      : new MeshStandardMaterial({
+          vertexColors: true,
+          flatShading: true,
+          roughness: options.roughness ?? 0.85,
+          metalness: 0,
+          side: options.side ?? FrontSide,
+        })
+  ) as FacetMaterial
   material.userData.uniforms = uniforms
   material.userData.rimStrength = options.rim ?? 0.2
 
@@ -133,7 +159,9 @@ varying float vLeafy;
 varying vec3 vBary;
 varying float vFacetY;
 uniform float uTime;
-uniform float uWind;`,
+uniform float uWind;
+// direção do vento no chão (as rajadas vêm de lá)
+const vec2 FACET_WIND_DIR = vec2(0.83, 0.55);`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -148,8 +176,20 @@ windOrigin = instanceMatrix[3].xyz;
 windOrigin = (modelMatrix * vec4(windOrigin, 1.0)).xyz;
 float windPhase = windOrigin.x * 1.7 + windOrigin.z * 1.3;
 float windBend = uWind * max(position.y, 0.0) * max(position.y, 0.0);
-transformed.x += (sin(uTime * 1.3 + windPhase) + 0.3 * sin(uTime * 3.7 + windPhase * 1.9)) * windBend;
-transformed.z += cos(uTime * 1.05 + windPhase * 0.8) * windBend * 0.6;
+// rajada: onda larga e lenta que anda pela ilha (0 = calmaria, 1 = a rajada passando aqui)
+float windGust = 0.5 + 0.5 * sin(uTime * 0.7 - dot(windOrigin.xz, FACET_WIND_DIR) * 0.9);
+windGust = 0.35 + 0.65 * windGust * windGust;
+transformed.x += (sin(uTime * 1.3 + windPhase) + 0.3 * sin(uTime * 3.7 + windPhase * 1.9)) * windBend * windGust;
+transformed.z += cos(uTime * 1.05 + windPhase * 0.8) * windBend * 0.6 * windGust;
+// e deita tudo um pouco pro mesmo lado. O deslocamento é no espaço do objeto, e cada tufo ou
+// árvore está girado: a direção do vento no mundo é desfeita pela rotação dele.
+mat3 windFrame = mat3(modelMatrix);
+#ifdef USE_INSTANCING
+windFrame = windFrame * mat3(instanceMatrix);
+#endif
+vec3 windLocal = transpose(windFrame) * vec3(FACET_WIND_DIR.x, 0.0, FACET_WIND_DIR.y);
+windLocal.y = 0.0;
+transformed += normalize(windLocal + vec3(1e-5)) * windBend * windGust * 0.7;
 vec4 facetWorld = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
 facetWorld = instanceMatrix * facetWorld;
@@ -176,6 +216,9 @@ uniform float uFadeHi;
 uniform vec3 uPaper;
 uniform float uGrain;
 uniform float uGrainScale;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform float uTranslucency;
 varying float vFacetY;
 // grão de papel: ruído de valor em 3 camadas (fina, mais fina, finíssima), parecido com o
 // feTurbulence do --grain. Devolve de 0 a 1, em média 0.5.
@@ -225,7 +268,15 @@ diffuseColor.rgb = facetColor;`,
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 float facetFresnel = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
-totalEmissiveRadiance += facetColor * uGlow * 0.35 + (uRim + facetColor * 0.6 * length(uRim)) * facetFresnel;`,
+totalEmissiveRadiance += facetColor * uGlow * 0.35 + (uRim + facetColor * 0.6 * length(uRim)) * facetFresnel;
+// contraluz: olhando pro lado do sol através da folha, ela acende (folha fina deixa passar
+// luz). Mais forte na face virada pro lado contrário do sol, que é a que recebe a luz passada.
+if (uTranslucency > 0.0) {
+  vec3 facetSun = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
+  float facetBehind = pow(clamp(dot(-normalize(vViewPosition), facetSun), 0.0, 1.0), 3.0);
+  float facetThrough = 0.4 + 0.6 * clamp(0.5 - 0.5 * dot(normal, facetSun), 0.0, 1.0);
+  totalEmissiveRadiance += facetColor * vec3(1.0, 1.12, 0.55) * uSunColor * (uTranslucency * vLeafy * facetBehind * facetThrough);
+}`,
       )
       .replace(
         '#include <dithering_fragment>',
@@ -243,7 +294,14 @@ gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.26, 0.21, 0.13), uGrain * facetGrain(g
 
 /** Árvores e brotos: folhas são superfícies finas (aparecem dos dois lados) e balançam. */
 export function createPlantMaterial(): FacetMaterial {
-  return createFacetMaterial({ side: DoubleSide, wind: 0.045, edge: 0.55, rim: 0.32, roughness: 0.6 })
+  return createFacetMaterial({ side: DoubleSide, wind: 0.045, edge: 0.55, rim: 0.32, roughness: 0.6, translucency: 0.22 })
+}
+
+/** Põe a luz da hora (direção, cor e força do sol) num material, pro contraluz das folhas. */
+export function setSun(material: FacetMaterial, direction: { x: number; y: number; z: number }, color: string, intensity: number) {
+  const u = material.userData.uniforms
+  u.uSunDir.value.set(direction.x, direction.y, direction.z).normalize()
+  u.uSunColor.value.set(color).multiplyScalar(intensity)
 }
 
 /** Árvore morta: mesma forma, em bege seco e quase sem cor, parada. */
