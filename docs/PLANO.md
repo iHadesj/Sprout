@@ -1326,7 +1326,8 @@ movimento" a névoa fica parada e não há hover; nenhum re-render do React por 
     com chuva o véu puxa pro cinza-azulado. Um material por floco (opacidade própria).
   - Primeira versão subia até a beirada da grama (brilho em cima da ilha); as duas camadas
     desceram e os flocos ficaram mais achatados.
-- [x] 2. Hover na grama e nas árvores (ponteiro no shader do vento) — 2026-12-03.
+- [x] 2. ~~Hover na grama e nas árvores~~ (removido no mesmo dia, a pedido do Edu: a
+  vegetação não reage mais ao mouse; `useHandTouch.ts` e os uniforms do toque saíram) — 2026-12-03.
   - `facetMaterial.ts`: uniforms `uPointer`, `uTouch` (mouse em cima), `uStir` (agito, sobe
     quando o mouse anda e acalma em ~1 s), `uPart` e `uRustle` (por material). O capim deita
     pra longe do mouse num raio de 1 unidade, proporcional à altura (não ao quadrado, como o

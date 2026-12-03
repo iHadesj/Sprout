@@ -2,10 +2,8 @@
 import { useEffect } from 'react'
 import type { FacetMaterial } from './facetMaterial'
 import type { IslandShape } from './islandGeometry'
-import type { TouchHandlers } from './useHandTouch'
 
-/** `touch`: o chão segue o mouse (o capim se abre em volta dele). */
-export function Island({ shape, material, touch }: { shape: IslandShape; material: FacetMaterial; touch?: TouchHandlers }) {
+export function Island({ shape, material }: { shape: IslandShape; material: FacetMaterial }) {
   useEffect(() => () => shape.geometry.dispose(), [shape])
-  return <mesh geometry={shape.geometry} material={material} receiveShadow castShadow name="island" {...touch} />
+  return <mesh geometry={shape.geometry} material={material} receiveShadow castShadow name="island" />
 }

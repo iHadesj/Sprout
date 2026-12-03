@@ -29,7 +29,6 @@ import { GrowingPlant, PlantField, Resprouts } from './Plant'
 import { FOV, frameCamera, frameDistance } from './framing'
 import { clamp, hashString } from './random'
 import { useSceneMaterials } from './useSceneMaterials'
-import { useHandTouch } from './useHandTouch'
 import { useSpots } from './useSpots'
 import type { Canopy } from './meadow'
 
@@ -188,8 +187,6 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
     return planFawn(treePlace, toCamera, radius, obstacles, forcedShow())
   }, [fawnOn, radius, treePlace, spots])
   const farEnough = useCallback(() => setCloseUp(false), [])
-  // a mão passando: o capim se abre em volta do mouse e as copas chacoalham (nunca no foco)
-  const touch = useHandTouch([materials.grass, materials.plant], motion && !focusMode)
   useCloseUpSignal(!!fawnPlan || closeUp, onCloseUpChange)
 
   return (
@@ -199,7 +196,7 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
       {motion && <PerformanceMonitor factor={1} step={0.25} bounds={groundBounds} onChange={onPerformance} />}
 
       <Float enabled={motion} speed={1} rotationIntensity={0.12} floatIntensity={0.35} floatingRange={[-0.06, 0.06]}>
-        <Island shape={island} material={materials.island} touch={touch} />
+        <Island shape={island} material={materials.island} />
         <Grass
           radius={radius}
           biome={biome}
@@ -213,7 +210,7 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
           rim={island.rim}
           share={groundShare}
         />
-        <PlantField plants={plants} color={garden.color} biome={biome} lodDistance={radius * 2 + 8} heightAt={island.heightAt} materials={materials} touch={touch} />
+        <PlantField plants={plants} color={garden.color} biome={biome} lodDistance={radius * 2 + 8} heightAt={island.heightAt} materials={materials} />
         <Resprouts plants={plants} heightAt={island.heightAt} material={materials.plant} />
         {growing && (
           <GrowingPlant
@@ -228,7 +225,7 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
         {bursts.map((burst) => (
           <PetalBurst key={burst.id} burst={burst} onDone={removeBurst} />
         ))}
-        {oldTree && <OldTree place={treePlace} heightAt={island.heightAt} material={materials.plant} motion={motion} snowy={biome === 'neve'} touch={touch} />}
+        {oldTree && <OldTree place={treePlace} heightAt={island.heightAt} material={materials.plant} motion={motion} snowy={biome === 'neve'} />}
         {fawnPlan && <Fawn key={garden.id} plan={fawnPlan} tree={treePlace} heightAt={island.heightAt} onDone={endFawn} snowy={biome === 'neve'} touchable={motion && !focusMode} />}
         {sealLevel > 0 && (
           <HonestySign level={sealLevel as 1 | 2 | 3} radius={radius} spots={spots} heightAt={island.heightAt} material={materials.island} />

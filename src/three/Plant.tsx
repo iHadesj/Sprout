@@ -13,7 +13,6 @@ import { lookOf, stageOf, type Look } from '../features/gardens/plants'
 import type { Plant } from '../lib/api'
 import { createPlantMaterial, type FacetMaterial } from './facetMaterial'
 import type { IslandShape } from './islandGeometry'
-import type { TouchHandlers } from './useHandTouch'
 import { stemGeometry } from './sproutGeometry'
 import { treeGeometry, type Detail } from './treeGeometry'
 import { hashString, rng } from './random'
@@ -100,7 +99,7 @@ function plantMatrix(plant: Plant, dead: boolean, heightAt: IslandShape['heightA
   return new Matrix4().compose(new Vector3(plant.position_x, ground, plant.position_z), rotation, scale)
 }
 
-function PlantInstances({ group, color, detail, material, heightAt, touch }: { group: PlantGroup; color: string; detail: Detail; material: FacetMaterial; heightAt: IslandShape['heightAt']; touch?: TouchHandlers }) {
+function PlantInstances({ group, color, detail, material, heightAt }: { group: PlantGroup; color: string; detail: Detail; material: FacetMaterial; heightAt: IslandShape['heightAt'] }) {
   const geometry = treeGeometry(group.species, group.growth, color, detail)
   const ref = useRef<InstancedMesh>(null)
   useLayoutEffect(() => {
@@ -118,7 +117,6 @@ function PlantInstances({ group, color, detail, material, heightAt, touch }: { g
       receiveShadow
       name={`plants:${group.key}`}
       userData={{ ids: group.plants.map((p) => p.id), species: group.species, growth: group.growth, dead: group.dead }}
-      {...touch}
     />
   )
 }
@@ -130,11 +128,9 @@ interface PlantFieldProps {
   lodDistance: number
   heightAt: IslandShape['heightAt']
   materials: { plant: FacetMaterial; dead: FacetMaterial }
-  /** as árvores seguem o mouse (a copa chacoalha quando ele passa) */
-  touch?: TouchHandlers
 }
 
-export function PlantField({ plants, color, biome, lodDistance, heightAt, materials, touch }: PlantFieldProps) {
+export function PlantField({ plants, color, biome, lodDistance, heightAt, materials }: PlantFieldProps) {
   const groups = useMemo(() => {
     const map = new Map<string, PlantGroup>()
     for (const plant of plants) {
@@ -163,7 +159,6 @@ export function PlantField({ plants, color, biome, lodDistance, heightAt, materi
           detail={detail}
           material={group.dead ? materials.dead : materials.plant}
           heightAt={heightAt}
-          touch={touch}
         />
       ))}
     </group>

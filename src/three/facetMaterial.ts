@@ -56,16 +56,6 @@ export interface FacetUniforms {
   uSunColor: { value: Color }
   /** quanto a luz atravessa as folhas quando o sol está atrás (0 = nada) */
   uTranslucency: { value: number }
-  /** onde o mouse está sobre a ilha (no mundo) */
-  uPointer: { value: Vector3 }
-  /** o mouse está em cima da ilha (0 a 1, com transição) */
-  uTouch: { value: number }
-  /** agito: sobe quando o mouse anda e acalma sozinho (0 a 1) */
-  uStir: { value: number }
-  /** quanto o capim se abre em volta do mouse (deslocamento = uPart * altura: deita por igual) */
-  uPart: { value: number }
-  /** quanto a copa chacoalha com o mouse passando por ela */
-  uRustle: { value: number }
 }
 
 /** Cor do papel da prancha (--paper-card), já no espaço de cor da tela. */
@@ -103,10 +93,6 @@ interface FacetOptions {
   lambert?: boolean
   /** contraluz nas folhas (0 = desligado) */
   translucency?: number
-  /** o capim se abre em volta do mouse (ver uPart) */
-  part?: number
-  /** a copa chacoalha com o mouse passando (ver uRustle) */
-  rustle?: number
 }
 
 /** Sol do meio-dia, pra quem não passa a luz da hora (login, viveiro). */
@@ -144,11 +130,6 @@ export function createFacetMaterial(options: FacetOptions = {}): FacetMaterial {
     uSunDir: { value: NOON_SUN.clone() },
     uSunColor: { value: new Color('#ffe6bd').multiplyScalar(2.9) },
     uTranslucency: { value: options.translucency ?? 0 },
-    uPointer: { value: new Vector3() },
-    uTouch: { value: 0 },
-    uStir: { value: 0 },
-    uPart: { value: options.part ?? 0 },
-    uRustle: { value: options.rustle ?? 0 },
   }
 
   const material = (
@@ -179,11 +160,6 @@ varying vec3 vBary;
 varying float vFacetY;
 uniform float uTime;
 uniform float uWind;
-uniform vec3 uPointer;
-uniform float uTouch;
-uniform float uStir;
-uniform float uPart;
-uniform float uRustle;
 // direção do vento no chão (as rajadas vêm de lá)
 const vec2 FACET_WIND_DIR = vec2(0.83, 0.55);`,
       )
@@ -214,30 +190,6 @@ windFrame = windFrame * mat3(instanceMatrix);
 vec3 windLocal = transpose(windFrame) * vec3(FACET_WIND_DIR.x, 0.0, FACET_WIND_DIR.y);
 windLocal.y = 0.0;
 transformed += normalize(windLocal + vec3(1e-5)) * windBend * windGust * 0.7;
-// mão passando por cima: o capim deita pra longe do mouse (como passar a mão num gramado) e
-// a copa perto dele chacoalha conforme o mouse anda (parado em cima, ela acalma). Só as partes
-// com folha chacoalham; o tronco fica firme. Desligado (uTouch e uStir em 0) fora da Início.
-if (uTouch + uStir > 0.001) {
-  float tall = max(position.y, 0.0);
-  vec4 touchWorld = vec4(transformed, 1.0);
-  #ifdef USE_INSTANCING
-  touchWorld = instanceMatrix * touchWorld;
-  #endif
-  touchWorld = modelMatrix * touchWorld;
-  vec2 away = touchWorld.xz - uPointer.xz;
-  float near = 1.0 - smoothstep(0.0, 1.0, length(away));
-  vec3 awayLocal = transpose(windFrame) * vec3(away.x, 0.0, away.y);
-  awayLocal.y = 0.0;
-  // inclinação proporcional à altura (não ao quadrado, como o vento): a lâmina inteira deita
-  // pro lado, então capim curto e alto abrem no mesmo ângulo; e achata um pouco
-  float press = uPart * uTouch * near;
-  transformed += normalize(awayLocal + vec3(1e-5)) * press * tall;
-  transformed.y -= press * 0.4 * tall;
-  float nearTree = 1.0 - smoothstep(0.5, 1.7, length(windOrigin.xz - uPointer.xz));
-  float shake = uRustle * uStir * nearTree * leafy * tall;
-  transformed.x += sin(uTime * 23.0 + windPhase * 3.1) * shake;
-  transformed.z += cos(uTime * 19.0 + windPhase * 2.3) * shake * 0.7;
-}
 vec4 facetWorld = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
 facetWorld = instanceMatrix * facetWorld;
@@ -342,7 +294,7 @@ gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.26, 0.21, 0.13), uGrain * facetGrain(g
 
 /** Árvores e brotos: folhas são superfícies finas (aparecem dos dois lados) e balançam. */
 export function createPlantMaterial(): FacetMaterial {
-  return createFacetMaterial({ side: DoubleSide, wind: 0.045, edge: 0.55, rim: 0.32, roughness: 0.6, translucency: 0.22, rustle: 0.04 })
+  return createFacetMaterial({ side: DoubleSide, wind: 0.045, edge: 0.55, rim: 0.32, roughness: 0.6, translucency: 0.22 })
 }
 
 /** Põe a luz da hora (direção, cor e força do sol) num material, pro contraluz das folhas. */
