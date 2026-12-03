@@ -67,6 +67,19 @@
      e embaixo é mais largo: em cima pro céu respirar, embaixo pra terra se dissolver no papel. */
   --scene-fade-y: linear-gradient(to bottom, transparent 0, #000 9%, #000 76%, transparent 97%);
   --scene-fade-x: linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%);
+  /* close-up (cervinho): a câmera chega perto, a cena enche o quadro e as faixas acima viravam
+     uma foto retangular de borda reta. Esta vinheta elíptica dissolve nos quatro lados; ela
+     entra como uma terceira camada da máscara, e quem decide o quanto vale é --vignette. */
+  --scene-vignette: radial-gradient(closest-side, #000 55%, transparent 100%);
 
   --chart-bar: #337a4e; /* validado (dataviz): luminosidade, saturação e contraste com o papel */
+}
+
+/* Quanto da vinheta do close-up vale na moldura da ilha: 0% = enquadramento geral (as faixas
+   retas, com que o framing.ts conta), 100% = close-up (só a elipse). Registrada pra animar com
+   transition: uma variável comum trocaria de uma vez. */
+@property --vignette {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
 }

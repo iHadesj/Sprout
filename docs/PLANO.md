@@ -1171,3 +1171,140 @@ Pedido: a seca deve ser substituída pelo broto, e a mão entortando pra regar f
 - [x] 4. Conferido quadro a quadro (2026-12-02), com relógio falso a 30 quadros por segundo, de
   três ângulos (perfil, de trás e três-quartos): proporção, pegada, cotovelo, giro, assentar e
   balançar no fim.
+
+### Início refinado (2026-12-03)
+
+Pedido: refinar hierarquia, legibilidade e acabamento da tela Início (`/`) sem mudar a
+identidade "Caderno solto". Nada de feature nova, nada de regra nova no banco, tela de foco
+intocada. Problemas vistos num print real (1627×815, abertura do cervinho): linha do título
+ilegível em cima da copa escura e halo virando mancha; "2 de 10" duas vezes na dobra com
+sentidos diferentes; no close-up o esfumado de 9% vira foto retangular de borda seca; "60 min"
+solto ao lado do botão (e o grudado do celular dizendo outra coisa); bolinhas da semana com
+tracejado de 1px; chips girando até 5°.
+
+Prints em `e2e/output/inicio/` (ferramenta local `e2e/output/_inicio.mjs`, pasta ignorada pelo
+git), nos tamanhos 390×844, 1093×520, 1366×657, 1627×815 e 1920×970.
+
+- [x] 1. Prints "antes" nos estados 1 (normal), 7 (nome longo), 10 (regada) e 12 (cervinho) — 2026-12-03.
+  - `e2e/output/_inicio.mjs` (ferramenta local): Supabase local em memória, uma conta com 7
+    jardins (cada estado liga/desliga por SQL), uma amiga (regada, corações, focando agora) e a
+    conta do Edu (cervinho, com o relógio dele congelado em 2,4 s pra foto sair no close-up).
+    Chromium do sistema com WebGL por software (SwiftShader). Sem WebGL: `getContext` devolvendo
+    `null`. Carregando: o pedaço da cena 3D segurado 8 s.
+  - Confirmado no "antes": no close-up a copa encosta no topo e a moldura vira foto retangular;
+    "2 de 10" no título e na pedrinha; "60 min / Abrir jardim" empilhado ao lado do botão; a mão
+    da regada desce do céu à esquerda, na faixa onde um nome comprido fica.
+  - fps de referência (1366×657, 3 rodadas de 10 s): normal 11,6 / 17,4 / 17,2 (a 1ª é
+    aquecimento), cervinho 11,6 / 11,8 / 11,6.
+  - Único erro de console: o WebSocket do Realtime, que o Supabase local não tem (ambiente).
+- [x] 2. Título: kicker acima do h1, halo por letra (`text-shadow` em papel), mini régua — 2026-12-03.
+  - `FocusLauncher.tsx`: kicker "Cerejeira · broto" + régua compacta (texto escondido
+    "crescimento 2 de 10" pro leitor de tela); sem árvore, "O próximo foco planta uma semente";
+    amarelando, "· folhas amarelando" em `--sepia`. No DOM o h1 vem antes (quem navega por
+    títulos cai no nome e ouve o kicker logo depois); na tela o kicker sobe com `order: -1`.
+  - `FocusLauncher.module.css`: saiu o retângulo de `--halo-light`; o halo agora é
+    `text-shadow` em `--paper` (2, 8 e 20 px), que segue as letras. Só o pé do h1 morde a cena
+    (`margin-bottom: -0.35em`), e essa faixa ainda é o esfumado de cima da moldura. No celular
+    o título fica inteiro no papel.
+  - Nome comprido: `text-wrap: balance`, `max-width: 12em` e a coluna vira container; a fonte
+    é `min(tamanho normal, 200cqi ÷ (letras × 0.6))`, o que segura qualquer nome de até 40
+    letras (limite do banco) em 2 linhas, inclusive no celular.
+  - `GrowthRuler.tsx` ganhou `compact`: tracinhos de 8×4 px, cheios em `--ink-2`. O verde
+    (`--herb`) não entra: na dobra ele fica só no "Começar foco".
+  - Regada de presente: com presente na tela (`data-gifting`), o título vai pra trás da cena,
+    então a mão que desce do céu à esquerda nunca fica atrás de texto.
+- [x] 3. Pedrinhas: texto das sessões (sem "de 10") e bolinhas da semana sem tracejado — 2026-12-03.
+  - `HomeBlocks.tsx` (`TodayPebble`): "2 sessões" (ou "1 sessão"), sem "de 10". Faltando 1 ou 2
+    pro limite, "faltam N pro limite do dia" em `--sepia`; com 10 ou mais, "limite do dia". O
+    limite continua só texto (a regra mora no banco). Assim o único "X de Y" da dobra é o
+    crescimento da árvore, no título.
+  - `HomeBlocks.module.css`: bolinha vazia = anel liso de 1.5 px em `--rule-strong` (saiu o
+    tracejado de 1 px, que virava ruído); com foco = `--herb` cheia; hoje = anel de `--ink`
+    com folga de 2 px. Os anéis são `box-shadow`, então a bolinha tem sempre 12 px. O texto
+    escondido de cada dia não mudou.
+- [x] 4. Ação principal: um botão só com a duração dentro e o link "Abrir jardim" ao lado — 2026-12-03.
+  - `FocusLauncher.tsx`: `StartButton` ("Começar foco · 60 min", a duração em Plex Mono dentro
+    do botão) é o mesmo componente no botão da página e na cópia grudada do celular: rótulo,
+    duração e ícone não têm como desencontrar. `whileTap` com escala 0.97; o play anima no
+    hover do botão inteiro (já vinha do `Button`). Saiu a pilha "60 min / Abrir jardim".
+  - `OpenGarden`: link quieto "Abrir jardim" com o `chevron-right`, animado no hover e no foco
+    do link inteiro (`useIconHover`), alvo de 44 px de altura.
+  - `FocusLauncher.module.css`: a fileira é um grid `1fr · botão · 1fr`, então o botão fica no
+    eixo da ilha e o link mora na coluna da direita sem empurrar nada. No celular o link desce
+    pra baixo do botão. A duração em mono vai a 0.88em (a Plex Mono tem o olho maior).
+  - Cabe sem rolar em 1093×520 (base do botão em ~425 px).
+- [x] 5. Chips: rotação de no máximo ±3°, nome longo com reticências, fundo deslizante e teclado — 2026-12-03.
+  - `FocusLauncher.tsx` (`GardenChips`): radiogroup com roving tabindex. O Tab entra só no
+    escolhido e sai do grupo inteiro; setas trocam o jardim e levam o foco (com volta nas
+    pontas), Home e End vão pras pontas. Conferido no navegador (`--teclado` no roteiro).
+  - Arco com giro de no máximo 3° (era 5°) e o escolhido reto: `rotate: calc(var(--tilt) * -1)`
+    desfaz o giro que o `Orbit` põe no invólucro.
+  - Nome com no máximo 22ch e reticências; o nome inteiro fica no `title` e no nome acessível
+    (o texto do botão continua inteiro, só o desenho corta).
+  - O fundo de tinta do escolhido é um elemento só (`layoutId="garden-chip"`, `spring.snappy`)
+    que desliza até o chip clicado. Amostrado quadro a quadro: a transformação é só translação
+    e escala horizontal, a altura fica em 44 px, então o giro dos pais não entorta o deslize
+    (não precisou do plano B de trocar só a cor).
+  - Bug que já existia, achado nos prints do celular: o invólucro dos chips encolhia até o
+    conteúdo, então a fileira não rolava, vazava pros dois lados (o escolhido sumia à
+    esquerda) e o Chrome alargava a página pra 745 px. Com isso a navegação do rodapé e a
+    cópia grudada do "Começar foco" ficavam fora da tela. Agora o invólucro estica
+    (`.chipsWrap`), a fileira rola e o escolhido entra na parte visível dela quando muda.
+  - Link "Abrir jardim" com canto de cápsula: o anel de foco não vira retângulo.
+- [x] 6. Palco: aviso de close-up vindo da cena e vinheta elíptica no lugar do esfumado reto — 2026-12-03.
+  - `GardenScene.tsx`: `onCloseUpChange(on)`, chamado por `useCloseUpSignal` só quando o
+    close-up começa (cervinho em cena) e quando termina (a câmera se afastou, o `closeUp` que
+    já existia). Nunca por quadro: é um efeito que depende só do booleano, e a função mais
+    recente fica numa ref (trocar a função não avisa de novo). `GardenStage` só repassa.
+  - `FocusLauncher.tsx`: o aviso liga/desliga `data-closeup` direto no elemento do palco (ref),
+    sem estado do React: trocar a máscara não re-renderiza nada, nem a cena 3D.
+  - `tokens.css`: `@property --vignette` (porcentagem registrada, pra animar com `transition`) e
+    o token `--scene-vignette` (elipse `closest-side`, opaca até 55%), com o porquê nos
+    comentários.
+  - `FocusLauncher.module.css`: a máscara do palco tem três camadas cruzadas, as duas faixas de
+    sempre e a elipse. O `--vignette` só muda o tamanho de cada uma: em 0% as faixas ficam em
+    100% (iguais às de antes, então o `framing.ts` continua valendo) e a elipse em 300% (a
+    moldura inteira cai no miolo opaco dela); em 100% as faixas vão a 200% (o esfumado delas
+    sai da moldura) e a elipse a 100%. Transição de 600 ms com `--ease`; com "reduzir
+    movimento", troca de uma vez (e o cervinho nem aparece).
+  - Conferido com o cervinho correndo solto: `data-closeup` liga quando ele entra, o
+    `--vignette` chega a 100% e fica durante a cena, e volta a 0% enquanto a câmera se
+    afasta. Recorte ampliado 4×: no topo, onde a copa parava numa faixa horizontal seca,
+    agora dissolve. Em 1093×520 o palco é largo e baixo (~3,5:1), então o alto da elipse
+    é quase plano no meio, mas o esfumado ocupa ~48 px (a faixa de antes tinha ~19).
+  - Página do jardim e visita continuam com as duas faixas (só a Início recebe o aviso).
+- [x] 7. Motion da troca de jardim e conferência com "reduzir movimento" — 2026-12-03.
+  - `motion.ts`: preset novo `swap` (o antigo sai em 120 ms, opacidade 0 e 6 px pra cima; o
+    novo entra como o `fadeUp`) e a variante `exitStill`, só o apagar, pra quem pediu reduzir
+    movimento: o `MotionConfig` pula o `y` de uma vez, e o nome antigo dava um tranco de 6 px.
+  - `FocusLauncher.tsx`: o cabeçalho do título vive num `AnimatePresence mode="wait"` com
+    `key={garden.id}`. A cena troca na hora (o `GardenStage` não é remontado por jardim).
+  - Amostrado por quadro (1366×657): o nome some em ~120 ms, o novo entra; o fundo de tinta
+    dos chips desliza e assenta em ~450 ms. Pelo screencast do DevTools (~16 ms por quadro),
+    a ilha velha fica até ~270 ms e a nova aparece inteira, sem nenhum quadro vazio; então o
+    crossfade de 150 ms que a spec deixava de reserva não entrou.
+  - Com "reduzir movimento" (emulado): pedrinhas sem `float`/`morph`, vinheta com transição
+    0 s, o fundo dos chips pula direto pro escolhido, o nome só apaga e acende (sem `y`), a
+    fileira do celular rola sem `smooth` e o `Magnetic` já desligava sozinho.
+- [x] 8. Prints "depois" lado a lado, contraste medido no print, fps, typecheck, lint, test e build — 2026-12-03.
+  - Prints dos 14 estados nos 5 tamanhos em `e2e/output/inicio/depois/`; antes|depois dos estados
+    1, 7, 10 e 12 em `e2e/output/inicio/lado-a-lado/`.
+  - Contraste contra os pixels reais (foto normal × foto com o texto transparente e o halo
+    mantido; o fundo de cada pixel de letra é o da 2ª foto), estados 1 e 12, 5 tamanhos: kicker
+    5,9:1 no pior 5% dos pixels (mínimo 4,5) e h1 12,5:1 (mínimo 3).
+  - "Começar foco" inteiro na tela sem rolar em todos os estados nos 4 tamanhos de desktop
+    (menor folga: 40 px em 1093×520 com 7 jardins).
+  - Achado nos prints do celular: com o bilhete de presente (regada) ou um amigo focando, o
+    botão ia pra trás da navegação fixa do rodapé (no amigo focando, inteiro), e a cópia
+    grudada só aparecia quando o botão saía por cima. `useStuckOnMobile` agora gruda a cópia
+    sempre que o botão (só ele, não o link embaixo) não está inteiro acima da faixa da
+    navegação (110 px, com a área segura do iPhone). Conferido nos dois estados.
+  - `HomeBlocks.tsx`: "falta 1" / "faltam 2" pro limite do dia.
+  - fps (SwiftShader, 1366×657, sem a 1ª rodada de aquecimento): normal 17,5/16,8 (antes
+    17,4/17,2, −0,9%), cervinho 12,3/11,6 (antes 11,8/11,6, +1,5%). Dentro dos ±5%.
+  - Console: só o WebSocket do Realtime (o Supabase local não tem) e, no estado sem WebGL, o
+    erro esperado que o ErrorBoundary troca pela ilhazinha simples.
+  - Abaixo da dobra: 24 px até a linha e 18 px até "Seus jardins" no desktop; 40/24 px no
+    celular. O ritmo ficou igual ao de antes, então não mexi.
+  - typecheck, lint, test (267, 24 arquivos, com o `framing.test.ts`) e build passando.
+

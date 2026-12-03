@@ -7,26 +7,51 @@
   min-width: 0;
 }
 
-/* nome do jardim por cima do céu da ilha, puxado pra esquerda, com halo pra ler bem */
+/* Nome do jardim, puxado pra esquerda. O kicker fica no papel; só o pé do nome (0.35em) morde
+   o céu da ilha, que ali ainda é o esfumado de cima da moldura. O halo segue as letras
+   (text-shadow na cor do papel) em vez de um retângulo de fundo, que virava mancha na cena.
+   A coluna é um container: o tamanho do nome cai se ele for comprido demais pra 2 linhas. */
 .title {
+  --title-size: clamp(36px, min(6vw, 9.5vh), 68px);
   position: relative;
   z-index: 3;
-  align-self: flex-start;
+  align-self: stretch;
   display: grid;
-  gap: 6px;
-  margin: 0 0 calc(-1 * clamp(40px, 10vh, 72px)) clamp(0px, 8vw, 120px);
-  padding: 18px 32px 18px 18px;
-  background: var(--halo-light);
+  justify-items: start;
+  gap: var(--s-1);
+  padding-left: clamp(0px, 8vw, 120px);
+  container-type: inline-size;
   pointer-events: none;
 }
 
-.title h1 {
-  font-size: clamp(36px, min(6vw, 9.5vh), 68px);
+/* regada de presente: a mão desce do céu à esquerda, bem onde um nome comprido fica.
+   Enquanto ela pode aparecer, a cena passa por cima do texto (nunca o contrário). */
+.launcher[data-gifting] .title {
+  z-index: 0;
 }
 
-.meta {
+.title h1 {
+  max-width: 12em;
+  margin-bottom: -0.35em;
+  /* 2 linhas no máximo: cada letra ocupa ~0.6em, então nome de --chars letras em 2 linhas
+     cabe em 100cqi se a fonte for no máximo 200cqi / (--chars × 0.6) */
+  font-size: min(var(--title-size), calc(200cqi / (var(--chars, 20) * 0.6)));
+  text-wrap: balance;
+  text-shadow:
+    0 0 2px var(--paper),
+    0 0 8px var(--paper),
+    0 0 20px var(--paper);
+}
+
+.kicker {
+  order: -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s-2);
   color: var(--ink-2);
-  font-size: 18px;
+  font-size: 16px;
+  line-height: 1.3;
 }
 
 .warn {
@@ -49,15 +74,40 @@
   aspect-ratio: 1;
 }
 
+/* A borda do canvas some num esfumado nos quatro lados: a ilha nunca aparece cortada numa
+   linha reta. São três camadas que se cruzam: as duas faixas retas (enquadramento geral) e a
+   vinheta elíptica (close-up do cervinho). Quem troca uma pela outra é o tamanho de cada camada:
+   - --vignette 0%: faixas em 100% (iguais às de sempre) e a elipse em 300%, tão grande que a
+     moldura inteira cai no miolo opaco dela (não faz nada);
+   - --vignette 100%: faixas em 200% (o esfumado delas vai pra fora da moldura) e a elipse em
+     100%, dissolvendo nos quatro lados.
+   A cena avisa o close-up (data-closeup) e o --vignette anima em 600 ms. */
 .stage {
   position: absolute;
   inset: 0;
   z-index: 1;
-  /* a borda do canvas some num esfumado nos quatro lados: a ilha nunca aparece cortada numa linha reta */
-  -webkit-mask-image: var(--scene-fade-y), var(--scene-fade-x);
+  -webkit-mask-image: var(--scene-fade-y), var(--scene-fade-x), var(--scene-vignette);
   -webkit-mask-composite: source-in;
-  mask-image: var(--scene-fade-y), var(--scene-fade-x);
+  mask-image: var(--scene-fade-y), var(--scene-fade-x), var(--scene-vignette);
   mask-composite: intersect;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size:
+    calc(100% + var(--vignette)) calc(100% + var(--vignette)),
+    calc(100% + var(--vignette)) calc(100% + var(--vignette)),
+    calc(300% - var(--vignette) * 2) calc(300% - var(--vignette) * 2);
+  transition: --vignette 0.6s var(--ease);
+}
+
+.stage[data-closeup] {
+  --vignette: 100%;
+}
+
+/* reduzir movimento: a vinheta troca de uma vez */
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    transition: none;
+  }
 }
 
 /* pedrinhas encostadas nas bordas da ilha, em alturas diferentes */
@@ -88,6 +138,8 @@
 }
 
 .chip {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -103,23 +155,33 @@
   font: inherit;
   font-size: 16px;
   cursor: pointer;
-  transition:
-    background-color 0.18s ease,
-    color 0.18s ease;
+  transition: color 0.18s ease;
 }
 
 .chip:hover {
   color: var(--ink);
 }
 
-/* o escolhido em tinta: o verde fica só pro botão de começar */
+/* o escolhido fica reto (desfaz o giro do arco, que vem do Orbit em --tilt): nome girado
+   é mais difícil de ler, e é o que a pessoa acabou de escolher */
 .chip[aria-checked='true'] {
-  background: var(--ink);
-  box-shadow: 0 10px 20px -12px rgba(42, 40, 35, 0.7);
+  rotate: calc(var(--tilt, 0deg) * -1);
   color: var(--paper-card);
 }
 
+/* o fundo de tinta do escolhido: um só, que desliza de um chip pro outro (layoutId).
+   Tinta, não verde: o verde fica só pro botão de começar */
+.pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--ink);
+  box-shadow: 0 10px 20px -12px rgba(42, 40, 35, 0.7);
+}
+
 .dot {
+  flex: none;
   width: 12px;
   height: 12px;
   border-radius: 50%;
@@ -130,30 +192,63 @@
   box-shadow: 0 0 0 1.5px var(--paper-card);
 }
 
+/* nome comprido: reticências depois de 22 letras (o nome inteiro fica no title e no nome
+   acessível, porque o texto do botão continua inteiro; só o desenho corta) */
+.name {
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* três colunas (1fr · botão · 1fr): o botão fica no eixo da ilha, e o link mora na coluna da
+   direita sem empurrar o botão pro lado */
 .actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: center;
-  gap: 12px 22px;
+  align-self: stretch;
+  gap: var(--s-3) var(--s-5);
   margin-top: 18px;
 }
 
-.aside {
-  display: grid;
-  gap: 2px;
-  color: var(--ink-2);
-  font-size: 15px;
-  text-align: left;
+.start {
+  grid-column: 2;
 }
 
+/* a Plex Mono tem o olho maior que a Newsreader: no mesmo tamanho a duração parecia maior
+   que o "Começar foco" */
+.minutes {
+  font-size: 0.88em;
+}
+
+/* link quieto: sublinhado de rodapé, alvo de 44 px de altura. Canto de cápsula pro anel de
+   foco não virar um retângulo (o recuo devolve o texto pro lugar) */
 .open {
+  grid-column: 3;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin-left: calc(var(--s-2) * -1);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
   color: var(--ink-2);
   font-size: 16px;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 4px;
 }
 
 .open:hover {
   color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+.chevron {
+  display: inline-grid;
+  place-items: center;
 }
 
 .sticky {
@@ -161,10 +256,14 @@
 }
 
 @media (max-width: 759px) {
+  /* no celular o título fica inteiro no papel, acima da cena */
   .title {
-    align-self: stretch;
-    margin: 0 0 -36px;
-    padding: 6px 0 14px;
+    margin-bottom: var(--s-2);
+    padding: var(--s-1) 0 0;
+  }
+
+  .title h1 {
+    margin-bottom: 0;
   }
 
   .stageWrap {
@@ -203,7 +302,14 @@
     --size: 124px;
   }
 
-  /* jardins numa fileira só, que rola de lado dentro dela (a página não rola) */
+  /* jardins numa fileira só, que rola de lado dentro dela (a página não rola). O invólucro
+     estica até a largura da coluna: encolhido até o conteúdo, a fileira não rolava, vazava
+     pros dois lados e o Chrome alargava a página inteira (a navegação fixa ia pra fora da tela) */
+  .chipsWrap {
+    align-self: stretch;
+    min-width: 0;
+  }
+
   .chips {
     flex-wrap: nowrap;
     justify-content: flex-start;
@@ -221,8 +327,27 @@
     scroll-snap-align: start;
   }
 
+  /* no celular a fileira não gira (o Orbit tira o giro); o escolhido não tem o que desfazer */
+  .chip[aria-checked='true'] {
+    rotate: none;
+  }
+
+  /* no celular não cabe ao lado: o link desce pra baixo do botão */
   .actions {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: var(--s-1);
     margin-top: 10px;
+  }
+
+  .start,
+  .open {
+    grid-column: 1;
+  }
+
+  .open {
+    justify-self: center;
+    margin-left: 0;
   }
 
   /* cópia do botão grudada no rodapé, acima da navegação, quando o da página sai da tela */
@@ -243,15 +368,11 @@
 
 @media (min-width: 760px) and (max-height: 900px) {
   .title {
-    padding-block: 8px;
+    --title-size: clamp(32px, 6vh, 50px);
   }
 
-  .title h1 {
-    font-size: clamp(32px, 6vh, 50px);
-  }
-
-  .meta {
-    font-size: 16px;
+  .kicker {
+    font-size: 15px;
   }
 
   .stageWrap {

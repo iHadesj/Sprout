@@ -17,3 +17,21 @@
   background: var(--herb);
   box-shadow: none;
 }
+
+/* compacta (título da Início): tracinhos na altura da linha do texto, cheios em tinta */
+.compact {
+  display: inline-flex;
+  gap: 3px;
+  margin: 0;
+}
+
+.compact .tick {
+  width: 8px;
+  height: 4px;
+  background: var(--rule-strong);
+  box-shadow: none;
+}
+
+.compact .tick[data-on] {
+  background: var(--ink-2);
+}

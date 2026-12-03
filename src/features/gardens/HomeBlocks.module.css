@@ -4,7 +4,17 @@
   font-size: 13px;
 }
 
-/* semana: 7 bolinhas num arco embaixo do número, cheias nos dias com foco */
+/* perto do limite de sessões do dia: aviso em sépia, só nesses dias */
+.limit {
+  max-width: calc(var(--size) * 0.78);
+  color: var(--sepia);
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+/* semana: 7 bolinhas num arco embaixo do número. Três estados que se distinguem em 12 px:
+   vazia = anel liso claro, com foco = cheia, hoje = anel de tinta com folga em volta.
+   Os anéis são sombra (não borda): a bolinha tem sempre 12 px, com ou sem anel. */
 .week {
   display: flex;
   gap: 5px;
@@ -16,17 +26,20 @@
 .day {
   width: 12px;
   height: 12px;
-  border: 1px dashed var(--ink-3);
   border-radius: 50%;
-}
-
-.day[data-today] {
-  border: 1.5px solid var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--rule-strong);
 }
 
 .day[data-done] {
-  border: 0;
   background: var(--herb);
+  box-shadow: none;
+}
+
+.day[data-today] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--rule-strong),
+    0 0 0 2px var(--paper-deep),
+    0 0 0 3.5px var(--ink);
 }
 
 .day[data-today][data-done] {

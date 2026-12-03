@@ -29,6 +29,18 @@ export const fadeUp: Variants = {
   exit: { opacity: 0, transition: { duration: 0.15 } },
 }
 
+/**
+ * Troca de conteúdo no mesmo lugar (o nome do jardim na Início): o antigo sai rápido, subindo
+ * um tico (120 ms), e o novo entra como o fadeUp. Usar com AnimatePresence mode="wait".
+ */
+export const swap: Variants = {
+  hidden: fadeUp.hidden,
+  show: fadeUp.show,
+  exit: { opacity: 0, y: -6, transition: { duration: 0.12 } },
+  /** reduzir movimento: o MotionConfig pularia o y de uma vez (um tranco de 6 px); aqui só apaga */
+  exitStill: { opacity: 0, transition: { duration: 0.12 } },
+}
+
 /** Cresce do pequeno com um pop (pedrinhas, chips, bolinhas). */
 export const popIn: Variants = {
   hidden: { opacity: 0, scale: 0.7 },

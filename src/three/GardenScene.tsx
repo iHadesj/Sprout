@@ -55,6 +55,11 @@ export interface GardenSceneProps {
   flowers?: GardenFlower[]
   /** corações mandados agora, nesta visita (sobem ao vivo); undefined = sem a fonte */
   liveHearts?: number
+  /**
+   * Avisa quando a câmera entra (true) e sai (false) do close-up: o cervinho em cena e a
+   * volta logo depois. Só na troca, nunca por quadro (a moldura da Início troca o esfumado).
+   */
+  onCloseUpChange?: (on: boolean) => void
 }
 
 /** Até onde dá pra chegar perto enquanto o cervinho da surpresa está em cena (e logo depois). */
@@ -70,7 +75,7 @@ function defaultCamera(radius: number, aspect: number) {
   return { position: new Vector3(position.x, position.y, position.z), target: new Vector3(target.x, target.y, target.z) }
 }
 
-export default function GardenScene({ garden, plants, focusMode = false, neglected = false, raining = false, sealLevel = 0, fallback, compact = false, gifts = null, oldTree = false, flowers, liveHearts }: GardenSceneProps) {
+export default function GardenScene({ garden, plants, focusMode = false, neglected = false, raining = false, sealLevel = 0, fallback, compact = false, gifts = null, oldTree = false, flowers, liveHearts, onCloseUpChange }: GardenSceneProps) {
   // "reduzir movimento" no sistema: a ilha para de flutuar e girar, sem folhas no ar
   const reducedMotion = useReducedMotion() ?? false
   const radius = islandRadius(plants)
@@ -103,6 +108,7 @@ export default function GardenScene({ garden, plants, focusMode = false, neglect
         oldTree={oldTree}
         flowers={flowers}
         liveHearts={liveHearts}
+        onCloseUpChange={onCloseUpChange}
       />
     </Canvas>
   )
@@ -122,9 +128,10 @@ interface ContentsProps {
   oldTree: boolean
   flowers?: GardenFlower[]
   liveHearts?: number
+  onCloseUpChange?: (on: boolean) => void
 }
 
-function SceneContents({ garden, plants, radius, focusMode, neglected, raining, sealLevel, motion, compact, gifts, oldTree, flowers, liveHearts }: ContentsProps) {
+function SceneContents({ garden, plants, radius, focusMode, neglected, raining, sealLevel, motion, compact, gifts, oldTree, flowers, liveHearts, onCloseUpChange }: ContentsProps) {
   const seed = hashString(garden.id)
   const biome = biomeOf(garden.biome)
   // no bioma neve é sempre inverno: a ilha já é de neve o ano inteiro
@@ -179,6 +186,7 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
     return planFawn(treePlace, toCamera, radius, obstacles, forcedShow())
   }, [fawnOn, radius, treePlace, spots])
   const farEnough = useCallback(() => setCloseUp(false), [])
+  useCloseUpSignal(!!fawnPlan || closeUp, onCloseUpChange)
 
   return (
     <>
@@ -272,6 +280,24 @@ function SceneContents({ garden, plants, radius, focusMode, neglected, raining, 
       />
     </>
   )
+}
+
+/**
+ * Avisa quem está fora do Canvas (a moldura da Início) quando o close-up começa e termina.
+ * Roda só quando `on` muda, nunca por quadro, e a moldura troca a máscara por CSS: nada aqui
+ * re-renderiza a cena. A função mais recente fica numa ref, então trocar a função não avisa
+ * de novo. Desmontar no meio do close-up também avisa que acabou.
+ */
+function useCloseUpSignal(on: boolean, onChange?: (on: boolean) => void) {
+  const latest = useRef(onChange)
+  useLayoutEffect(() => {
+    latest.current = onChange
+  })
+  useEffect(() => {
+    if (!on) return
+    latest.current?.(true)
+    return () => latest.current?.(false)
+  }, [on])
 }
 
 /** Tons das folhas que caem: os da estação e, de vez em quando, uma da cor do jardim. */

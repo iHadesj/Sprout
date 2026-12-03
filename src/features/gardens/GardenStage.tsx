@@ -31,9 +31,11 @@ interface GardenStageProps {
   flowers?: GardenFlower[]
   /** corações saindo ao vivo (visita) */
   liveHearts?: number
+  /** a câmera entrou (true) ou saiu (false) do close-up do cervinho */
+  onCloseUpChange?: (on: boolean) => void
 }
 
-export function GardenStage({ garden, plants, neglected, raining = false, seal, compact = false, gifts = null, flowers, liveHearts }: GardenStageProps) {
+export function GardenStage({ garden, plants, neglected, raining = false, seal, compact = false, gifts = null, flowers, liveHearts, onCloseUpChange }: GardenStageProps) {
   // a árvore velha da surpresa: só nos jardins das duas contas (pelo id do dono do jardim)
   const oldTree = isOurs(garden.user_id)
   const focusMode = useFocusStore((s) => s.timer.phase === 'focus' || s.timer.phase === 'review')
@@ -61,6 +63,7 @@ export function GardenStage({ garden, plants, neglected, raining = false, seal, 
             flowers={flowers}
             liveHearts={liveHearts}
             oldTree={oldTree}
+            onCloseUpChange={onCloseUpChange}
           />
         </Suspense>
       </ErrorBoundary>

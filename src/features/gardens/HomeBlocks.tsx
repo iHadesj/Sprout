@@ -20,17 +20,28 @@ import styles from './HomeBlocks.module.css'
 /** Sessões por dia que fazem a planta crescer (a regra mora no banco; aqui é só o texto). */
 const DAILY_LIMIT = 10
 
+/**
+ * Sessões de hoje, sem "de 10": o único "X de Y" da dobra é o crescimento da árvore, no título.
+ * O limite só aparece quando importa (faltando 2 ou menos), e continua sendo só texto.
+ */
 export function TodayPebble() {
   const { week } = useToday()
   const today = week[week.length - 1]
+  const left = DAILY_LIMIT - today.sessions
   return (
     <Pebble value={formatMinutes(today.minutes)} label="de foco hoje" size="lg" float={4.2}>
       <span className={styles.small}>
-        <span className="mono">
-          {today.sessions} de {DAILY_LIMIT}
-        </span>{' '}
-        {today.sessions >= DAILY_LIMIT ? 'limite do dia' : 'sessões'}
+        <span className="mono">{today.sessions}</span> {today.sessions === 1 ? 'sessão' : 'sessões'}
       </span>
+      {left <= 0 ? (
+        <span className={styles.limit}>limite do dia</span>
+      ) : (
+        left <= 2 && (
+          <span className={styles.limit}>
+            {left === 1 ? 'falta' : 'faltam'} <span className="mono">{left}</span> pro limite do dia
+          </span>
+        )
+      )}
     </Pebble>
   )
 }
