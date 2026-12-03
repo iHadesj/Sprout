@@ -28,11 +28,9 @@ interface Floater {
 interface HeartTapProps {
   to: string
   onSent: (amount: number) => void
-  /** corações trocados antes desta visita (null = ainda carregando) */
-  history?: { sent: number; received: number } | null
 }
 
-export function HeartTap({ to, onSent, history = null }: HeartTapProps) {
+export function HeartTap({ to, onSent }: HeartTapProps) {
   const [total, setTotal] = useState(0)
   const reduced = useReducedMotion() ?? false
   const [floaters, setFloaters] = useState<Floater[]>([])
@@ -160,17 +158,9 @@ export function HeartTap({ to, onSent, history = null }: HeartTapProps) {
           {total === 0 ? 'toque pra mandar, segure pra mandar muitos' : total === 1 ? 'coração enviado' : 'corações enviados'}
         </span>
       </div>
-      {history && history.sent + history.received + total > 0 && (
-        <p className={styles.history}>
-          desde sempre: <span className="mono">{formatCount(history.sent + total)}</span> mandados ·{' '}
-          <span className="mono">{formatCount(history.received)}</span> recebidos
-        </p>
-      )}
     </div>
   )
 }
-
-const formatCount = (n: number) => n.toLocaleString('pt-BR')
 
 /**
  * Tremidinha no celular a cada envio: curta no toque, um pouco mais firme quando o segurar já

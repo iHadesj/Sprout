@@ -165,11 +165,10 @@ describe('presentes', () => {
     await expect(rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'heart', p_amount: 1000 })).rejects.toMatchObject({ code: 'SP005' })
   })
 
-  it('regar: uma vez por amigo por dia', async () => {
+  it('regar não é mais pelo send_gift (é no water_garden, que escolhe o jardim)', async () => {
     const [a, b] = [await person(), await person()]
     await befriend(a, b)
-    await rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'water' })
-    await expect(rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'water' })).rejects.toMatchObject({ code: 'SP008' })
+    await expect(rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'water' })).rejects.toMatchObject({ code: 'SP005' })
   })
 
   it('quem não é amigo não manda presente', async () => {
@@ -180,7 +179,7 @@ describe('presentes', () => {
   it('depois de vistos, somem da lista', async () => {
     const [a, b] = [await person(), await person()]
     await befriend(a, b)
-    await rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'water' })
+    await rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'seed' })
     expect(await rpc(db, b.id, 'mark_gifts_seen')).toBe(1)
     expect(await rows(b.id, 'select * from unseen_gifts()')).toEqual([])
   })
@@ -190,7 +189,7 @@ describe('presentes', () => {
     await befriend(a, b)
     const garden = await createGarden(db, b.id)
     const s = await rpc<{ plant_id: string }>(db, b.id, 'start_session', { p_garden_id: garden.id })
-    await rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'water' })
+    await rpc(db, a.id, 'water_garden', { p_garden: garden.id })
     await rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'heart', p_amount: 999 })
     const { rows: p } = await db.query<{ growth: number; status: string }>('select growth, status from plants where id = $1', [s.plant_id])
     expect(p[0]).toEqual({ growth: 0, status: 'growing' })

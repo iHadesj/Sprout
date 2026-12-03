@@ -1061,9 +1061,9 @@ Precisa rodar no Supabase de verdade (`supabase db push` ou colar no SQL Editor)
   continua valendo). `useLiveGifts.ts` (novo) escuta os inserts com `to_id` = você e junta os
   lotes de corações; `useReceivedGifts.ts` toca na ilha só os novos, põe no bilhete e avisa.
   Realtime do plano grátis: 200 conexões simultâneas e 2 milhões de mensagens por mês.
-- [x] 4. Corações trocados (2026-12-01). RPC `hearts_between(amigo)`; embaixo do coração da
-  visita, "desde sempre: N mandados · M recebidos" (buscado uma vez por visita, os da visita
-  somam por cima).
+- [x] ~~4. Corações trocados (2026-12-01).~~ Tirado em 2026-12-02: "mandados × recebidos"
+  parecia placar, e carinho não é competição. `hearts_between` apagado na migration
+  `20261202120000_regar_sem_placar.sql`; a linha saiu do `HeartTap`.
 - [x] 5. Bilhete na flor (2026-12-01). `flowers.note` (até 80 letras); `plant_flower` ganha
   `p_note` (em branco vira sem bilhete); `garden_flowers` só devolve o bilhete pra quem plantou
   e pro dono do jardim. Na visita: escolhe a cor, escreve, "Plantar". Na ilha, flor com
@@ -1089,6 +1089,15 @@ Precisa rodar no Supabase de verdade (`supabase db push` ou colar no SQL Editor)
   na tela de foco, "focando junto com @fulano" parado (lá nada se mexe). No mural, `friend_feed`
   ganha `together`: por dia e por amigo, sessões concluídas que se cruzam 10 min ou mais. Não
   se aplaude e não dá ponto.
+
+- [x] 9. Ajuste do regar (2026-12-02). Na troca de versão, quem regou com o app antigo aberto
+  (pelo `send_gift`) gastou a regada do dia sem jardim: não rebrotou, não tirou o amarelado e
+  ainda bloqueou o regar novo. Migration `20261202120000_regar_sem_placar.sql`:
+  - `send_gift` não aceita mais `'water'`: regar é só pelo `water_garden`;
+  - regada sem jardim não conta no limite do dia (nem no "Regado hoje": `lastGiftTo` em `api.ts`);
+  - `notify pgrst, 'reload schema'`: o app enxerga as funções novas na hora.
+  - As duas migrations (`carinho_ao_vivo` e esta) agora podem rodar de novo sem erro (`if not
+    exists`, `create or replace`), com teste que roda as duas outra vez.
 
 ### Vegetação e realismo (2026-12-02)
 

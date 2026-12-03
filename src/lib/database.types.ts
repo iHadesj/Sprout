@@ -271,7 +271,6 @@ export type Database = {
         Args: { p_user: string }
         Returns: { garden_id: string; last_completed_at: string | null; last_watered_at: string | null }[]
       }
-      hearts_between: { Args: { p_friend: string }; Returns: { received: number; sent: number }[] }
       friends_focusing: {
         Args: never
         Returns: {

@@ -10,7 +10,6 @@ import {
   friendPlants,
   friendRanking,
   gardenFlowers,
-  heartsBetween,
   joinByInvite,
   lastFlowerFor,
   lastGiftTo,
@@ -39,7 +38,6 @@ export const friendKeys = {
   unseenGifts: ['gifts', 'unseen'] as const,
   nudgeReplies: ['gifts', 'nudge-replies'] as const,
   care: (userId: string) => ['friends', 'care', userId] as const,
-  hearts: (userId: string) => ['friends', 'hearts', userId] as const,
   focusing: ['friends', 'focusing'] as const,
 }
 
@@ -136,14 +134,6 @@ export function useSendGift(to: string) {
 /** Quando cada jardim do amigo teve foco e foi regado (a ilha dele amarela igual à dele). */
 export function useFriendGardenCare(userId: string) {
   return useQuery({ queryKey: friendKeys.care(userId), queryFn: () => friendGardenCare(userId), retry: false })
-}
-
-/**
- * Corações trocados desde sempre. Buscado uma vez por visita: os desta visita o HeartTap soma
- * por cima (buscar de novo no meio contaria duas vezes os que acabaram de ir).
- */
-export function useHeartsBetween(userId: string) {
-  return useQuery({ queryKey: friendKeys.hearts(userId), queryFn: () => heartsBetween(userId), staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false })
 }
 
 /** Amigos focando agora. Confere de minuto em minuto enquanto a tela está aberta. */

@@ -1,7 +1,6 @@
 // Visita ao jardim de um amigo (/amigos/:userId): a ilha 3D dele no centro (só olhando), as
 // horas da semana e, logo abaixo da ilha, o coração com os outros carinhos num arco em volta:
 // - corações: toca e sai um; segurando, acelera (cada vez mais por vez) e sobem ao vivo na ilha;
-//   embaixo, quantos vocês já trocaram desde sempre;
 // - regar (1 por dia): a mão desce do céu com o regador e rega ESTE jardim; quando a água
 //   chega no chão, o amarelado sai e a seca mais recente rebrota (enfeite: continua seca pra
 //   tudo que conta);
@@ -45,7 +44,6 @@ import {
   useFriends,
   useFriendsFocusing,
   useGardenFlowers,
-  useHeartsBetween,
   useLastFlower,
   useLastGift,
   usePlantFlower,
@@ -76,7 +74,6 @@ export function FriendGarden() {
   const [flowerColor, setFlowerColor] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const care = useFriendGardenCare(userId);
-  const hearts = useHeartsBetween(userId);
   const watering = useWaterGarden(userId);
   const focusing = useFriendsFocusing();
   const myGardens = useGardens();
@@ -339,7 +336,6 @@ export function FriendGarden() {
             <HeartTap
               to={userId}
               onSent={(n) => setHeartsSent((total) => total + n)}
-              history={hearts.data ?? null}
             />
             <motion.div
               className={styles.actions}
@@ -464,7 +460,7 @@ export function FriendGarden() {
 /** Posição de cada ação no arco em volta do coração (desktop): esquerda, embaixo, direita. */
 const SPOTS = [
   { x: -160, y: 36 },
-  { x: 0, y: 226 },
+  { x: 0, y: 196 },
   { x: 160, y: 36 },
 ];
 

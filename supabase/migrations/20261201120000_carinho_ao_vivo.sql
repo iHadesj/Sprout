@@ -13,20 +13,23 @@
 --    Sem pontos: focar junto não faz nada crescer além do foco de cada um.
 -- 5. Presentes ao vivo: a tabela gifts entra na publicação do Realtime. A RLS continua valendo
 --    (cada um só recebe os presentes em que é from_id ou to_id).
+--
+-- Pode rodar de novo sem erro (tudo é "se não existe" / "cria ou troca"): rodar duas vezes no
+-- SQL Editor não quebra nada nem duplica nada.
 
 -- ---------- 1. regar escolhe o jardim ----------
 
-alter table public.gifts add column garden_id uuid references public.gardens (id) on delete set null;
-create index gifts_watered on public.gifts (garden_id, created_at) where kind = 'water';
+alter table public.gifts add column if not exists garden_id uuid references public.gardens (id) on delete set null;
+create index if not exists gifts_watered on public.gifts (garden_id, created_at) where kind = 'water';
 
-alter table public.plants add column revived_at timestamptz;
-alter table public.plants add column revived_by uuid references auth.users (id) on delete set null;
+alter table public.plants add column if not exists revived_at timestamptz;
+alter table public.plants add column if not exists revived_by uuid references auth.users (id) on delete set null;
 
 /**
  * Rega um jardim de um amigo (1 regada por amigo por dia, somando os jardins dele).
  * Devolve o id da planta seca que rebrotou, ou null se não tinha nenhuma pra rebrotar.
  */
-create function public.water_garden(p_garden uuid)
+create or replace function public.water_garden(p_garden uuid)
 returns uuid
 language plpgsql security definer set search_path = public
 as $$
@@ -82,7 +85,7 @@ select g.id as garden_id,
  group by g.id, g.user_id;
 
 /** Na visita: quando o amigo focou e quando foi regado, por jardim (pra ilha dele amarelar ou não). */
-create function public.friend_garden_care(p_user uuid)
+create or replace function public.friend_garden_care(p_user uuid)
 returns table (garden_id uuid, last_completed_at timestamptz, last_watered_at timestamptz)
 language plpgsql stable security definer set search_path = public
 as $$
@@ -101,14 +104,15 @@ $$;
 
 -- ---------- 2. bilhete na flor ----------
 
-alter table public.flowers add column note text;
+alter table public.flowers add column if not exists note text;
+alter table public.flowers drop constraint if exists flower_note;
 alter table public.flowers add constraint flower_note check (note is null or char_length(note) between 1 and 80);
 
 -- ganha o bilhete: apagar e criar de novo (com default, as duas versões brigariam na chamada)
-drop function public.plant_flower(uuid, text);
+drop function if exists public.plant_flower(uuid, text);
 
 /** Planta uma flor num jardim de um amigo, num lugar livre da ilha, com um bilhete opcional. */
-create function public.plant_flower(p_garden uuid, p_color text, p_note text default null)
+create or replace function public.plant_flower(p_garden uuid, p_color text, p_note text default null)
 returns public.flowers
 language plpgsql security definer set search_path = public
 as $$
@@ -159,7 +163,7 @@ end;
 $$;
 
 -- muda o retorno (ganha `note`): apagar e criar de novo
-drop function public.garden_flowers(uuid);
+drop function if exists public.garden_flowers(uuid);
 
 /**
  * Flores de um jardim (seu ou de um amigo), com o nome de quem plantou. O bilhete só vem pra
@@ -189,7 +193,7 @@ $$;
 -- ---------- 3. corações trocados ----------
 
 /** Corações que você mandou pra essa pessoa e que ela mandou pra você, desde sempre. */
-create function public.hearts_between(p_friend uuid)
+create or replace function public.hearts_between(p_friend uuid)
 returns table (sent int, received int)
 language sql stable security definer set search_path = public
 as $$
@@ -207,7 +211,7 @@ $$;
  * Amigos com um foco rodando agora (heartbeat recente e dentro do tempo), com o jardim e
  * quando acaba. Quem não é amigo não aparece.
  */
-create function public.friends_focusing()
+create or replace function public.friends_focusing()
 returns table (user_id uuid, username text, avatar_path text, garden_name text, garden_color text,
                started_at timestamptz, ends_at timestamptz)
 language sql stable security definer set search_path = public
@@ -298,7 +302,11 @@ $$;
 -- no Supabase a publicação já existe; nos testes (PGlite) não, e aí não há o que ligar
 do $$
 begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+        where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'gifts'
+     ) then
     alter publication supabase_realtime add table public.gifts;
   end if;
 end;

@@ -24,7 +24,6 @@ export type GardenFlower = Fn<'garden_flowers'>[number]
 export type FeedEvent = Fn<'friend_feed'>[number]
 export type NudgeReply = Fn<'nudge_replies'>[number]
 export type GardenCare = Fn<'friend_garden_care'>[number]
-export type HeartsBetween = Fn<'hearts_between'>[number]
 export type FriendFocusing = Fn<'friends_focusing'>[number]
 
 /** Motivos que o navegador pode relatar ao falhar uma sessão. */
@@ -272,9 +271,10 @@ export async function sendGift(to: string, kind: GiftKind, amount = 1): Promise<
 
 /** Quando foi o último presente desse tipo que eu mandei pra esse amigo (null = nunca). */
 export async function lastGiftTo(userId: string, kind: GiftKind): Promise<string | null> {
-  const rows = unwrap(
-    await supabase.from('gifts').select('created_at').eq('to_id', userId).eq('kind', kind).order('created_at', { ascending: false }).limit(1),
-  )
+  let query = supabase.from('gifts').select('created_at').eq('to_id', userId).eq('kind', kind)
+  // regada do app antigo (sem jardim) não gasta a do dia: o servidor ignora ela no limite
+  if (kind === 'water') query = query.not('garden_id', 'is', null)
+  const rows = unwrap(await query.order('created_at', { ascending: false }).limit(1))
   return rows[0]?.created_at ?? null
 }
 
@@ -339,11 +339,6 @@ export async function waterGarden(gardenId: string): Promise<string | null> {
 /** Por jardim do amigo: quando ele focou e quando foi regado (pra ilha dele amarelar ou não). */
 export async function friendGardenCare(userId: string): Promise<GardenCare[]> {
   return unwrap(await supabase.rpc('friend_garden_care', { p_user: userId }))
-}
-
-export async function heartsBetween(friendId: string): Promise<HeartsBetween> {
-  const rows = unwrap(await supabase.rpc('hearts_between', { p_friend: friendId }))
-  return rows[0] ?? { sent: 0, received: 0 }
 }
 
 export async function friendsFocusing(): Promise<FriendFocusing[]> {

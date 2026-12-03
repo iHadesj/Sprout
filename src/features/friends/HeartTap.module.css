@@ -97,10 +97,3 @@
   color: var(--ink-2);
   font-size: 14px;
 }
-
-/* corações trocados desde sempre: uma linha miúda, sem caixa */
-.history {
-  margin: 0;
-  color: var(--ink-3);
-  font-size: 13px;
-}

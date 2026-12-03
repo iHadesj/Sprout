@@ -1,5 +1,6 @@
 // Carinho ao vivo: regar escolhe o jardim e rebrota a seca, bilhete na flor, corações trocados
 // e focar juntos (migration 20261201120000_carinho_ao_vivo.sql).
+import { readFileSync } from 'node:fs'
 import type { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { as, createDb, createGarden, createUser, rpc } from './db.ts'
@@ -62,6 +63,14 @@ describe('regar', () => {
 
     const unseen = await rows<{ kind: string; notes: string[] }>(b.id, 'select * from unseen_gifts()')
     expect(unseen).toEqual([expect.objectContaining({ kind: 'water', notes: ['Faculdade'] })])
+  })
+
+  it('regada antiga, sem jardim (app de antes da troca), não gasta a do dia', async () => {
+    const [a, b] = [await person(), await person()]
+    await befriend(a, b)
+    const garden = await createGarden(db, b.id)
+    await db.query(`insert into gifts (from_id, to_id, kind) values ($1, $2, 'water')`, [a.id, b.id])
+    expect(await rpc(db, a.id, 'water_garden', { p_garden: garden.id })).toBeNull()
   })
 
   it('uma regada por amigo por dia; sem seca pra rebrotar devolve null', async () => {
@@ -136,19 +145,10 @@ describe('bilhete na flor', () => {
   })
 })
 
-describe('corações trocados', () => {
-  it('soma o que cada um mandou pro outro, desde sempre', async () => {
-    const [a, b, c] = [await person(), await person(), await person()]
-    await befriend(a, b)
-    await befriend(a, c)
-    await rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'heart', p_amount: 30 })
-    await rpc(db, a.id, 'send_gift', { p_to: b.id, p_kind: 'heart', p_amount: 12 })
-    await rpc(db, b.id, 'send_gift', { p_to: a.id, p_kind: 'heart', p_amount: 999 })
-    await rpc(db, a.id, 'send_gift', { p_to: c.id, p_kind: 'heart', p_amount: 5 })
-    expect(await rows(a.id, 'select * from hearts_between($1)', [b.id])).toEqual([{ sent: 42, received: 999 }])
-    expect(await rows(b.id, 'select * from hearts_between($1)', [a.id])).toEqual([{ sent: 999, received: 42 }])
-    // quem não é amigo não descobre nada
-    expect(await rows(c.id, 'select * from hearts_between($1)', [b.id])).toEqual([{ sent: 0, received: 0 }])
+describe('sem placar de corações', () => {
+  it('o hearts_between saiu (mandados × recebidos parecia competição)', async () => {
+    const { rows: found } = await db.query<{ n: number }>(`select count(*)::int as n from pg_proc where proname = 'hearts_between'`)
+    expect(found[0].n).toBe(0)
   })
 })
 
@@ -192,5 +192,17 @@ describe('permissões', () => {
     const someone = await person()
     await expect(rpc(db, null, 'water_garden', { p_garden: someone.id })).rejects.toThrow()
     await expect(rows(null as unknown as string, 'select * from friends_focusing()')).rejects.toThrow()
+  })
+})
+
+describe('rodar de novo', () => {
+  it('as migrations do carinho e do ajuste do regar rodam outra vez sem erro', async () => {
+    for (const file of ['20261201120000_carinho_ao_vivo.sql', '20261202120000_regar_sem_placar.sql']) {
+      const sql = readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')
+      await expect(db.exec(sql)).resolves.toBeDefined()
+    }
+    // e continua valendo: o hearts_between não volta, porque o ajuste roda depois
+    const { rows: found } = await db.query<{ n: number }>(`select count(*)::int as n from pg_proc where proname = 'hearts_between'`)
+    expect(found[0].n).toBe(0)
   })
 })
