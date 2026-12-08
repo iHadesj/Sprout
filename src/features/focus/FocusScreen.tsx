@@ -4,7 +4,8 @@
 //   retoma sozinho; se a outra página está viva, oferece "Continuar aqui";
 // - foco: uma etiqueta por cima da ilha em tela cheia, com o tempo e a régua de progresso, e
 //   (no Chrome/Edge) o "Relógio flutuante", uma janelinha por cima dos outros apps;
-// - revisão: "Você focou de verdade?"; pausa: o resultado, o tempo de descanso e a opção de pular a pausa;
+// - revisão: "Você focou de verdade?"; pausa: o resultado, o tempo de descanso, a opção de pular a pausa
+//   e, se tiver, o lembrete de água (recado de amigo ou a chave da ficha);
 // - fim: o carimbo PERDIDA (desistiu) ou INVALIDADA (relógio mexido, tempo recusado).
 // A cena do jardim fica no GardenLayout, atrás desta ficha.
 import { useEffect, useRef } from 'react'
@@ -183,7 +184,7 @@ export function FocusScreen() {
 
         {timer.phase === 'break' && (
           <motion.div key="break" className={styles.sheet} {...panel}>
-            <BreakPanel timer={timer} result={focus.result} onSkip={focus.skipBreak} />
+            <BreakPanel timer={timer} gardenId={garden.id} result={focus.result} onSkip={focus.skipBreak} />
           </motion.div>
         )}
 

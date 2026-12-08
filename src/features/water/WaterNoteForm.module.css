@@ -1,0 +1,65 @@
+/* recado de água na visita: uma linha discreta embaixo dos carinhos, sem caixa */
+.water {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 460px);
+  padding-bottom: 20px;
+  text-align: center;
+}
+
+.label {
+  display: block;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+}
+
+.quote {
+  font-size: 19px;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.current {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.row {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.field {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+}
+
+.field input {
+  padding-right: 34px;
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+
+.count {
+  position: absolute;
+  right: 2px;
+  bottom: 10px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+}

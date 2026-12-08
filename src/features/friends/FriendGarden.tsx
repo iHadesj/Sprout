@@ -4,7 +4,8 @@
 // - regar (1 por dia): a mão desce do céu com o regador e rega ESTE jardim; quando a água
 //   chega no chão, o amarelado sai e a seca mais recente rebrota (enfeite: continua seca pra
 //   tudo que conta);
-// - chamar pra focar (1 por dia) e plantar uma flor com bilhete (1 por semana, fica lá).
+// - chamar pra focar (1 por dia) e plantar uma flor com bilhete (1 por semana, fica lá);
+// - embaixo, o recado de água que aparece nas pausas dele (WaterNoteForm).
 // Se ele estiver focando agora, aparece com o botão "Focar junto".
 // O servidor confere amizade e limites; aqui é só o jeito de mandar.
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
@@ -35,6 +36,7 @@ import { GARDEN_COLORS } from "../gardens/gardenOptions";
 import { summarizePlants } from "../gardens/plants";
 import { formatMinutes, isNeglected, todayIn } from "../stats/insights";
 import { WATER_LANDS_MS } from "../../three/giftTiming";
+import { WaterNoteForm } from "../water/WaterNoteForm";
 import { HeartTap } from "./HeartTap";
 import {
   friendKeys,
@@ -451,6 +453,8 @@ export function FriendGarden() {
               </motion.div>
             )}
           </AnimatePresence>
+
+          <WaterNoteForm userId={userId} handle={handle} />
         </motion.section>
       )}
     </motion.div>

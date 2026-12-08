@@ -3,7 +3,7 @@
 // Sair da aba não conta: o relógio e o heartbeat rodam num worker, que segue batendo com o
 // Sprout em segundo plano, e no fim uma notificação chama a pessoa de volta.
 // O front só relata o que aconteceu; quem decide se a sessão vale é o servidor.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   ApiError,
@@ -25,6 +25,9 @@ import { askNotifyPermission, notify } from '../../lib/notify'
 import { useWakeLock } from '../../lib/useWakeLock'
 import { useFocusStore } from '../../stores/focusStore'
 import { useAuth } from '../auth/authContext'
+import { useProfile } from '../account/queries'
+import { useWaterNotes } from '../water/queries'
+import { pickReminder, reminderLine } from '../water/reminder'
 import type { DistractionTag, FocusRating } from './labels'
 import { sessionKeys } from './queries'
 import { canStart, remainingMs, type FailReason, type InvalidReason, type TimerState } from './timerMachine'
@@ -46,6 +49,13 @@ export function useFocusSession(garden: Garden) {
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
+  // lembrete de água: a notificação do fim do foco já leva o da pausa que vem
+  const waterNotes = useWaterNotes()
+  const profile = useProfile()
+  const water = useRef({ notes: waterNotes.data ?? [], ownOn: profile.data?.water_reminder === true })
+  useEffect(() => {
+    water.current = { notes: waterNotes.data ?? [], ownOn: profile.data?.water_reminder === true }
+  }, [waterNotes.data, profile.data?.water_reminder])
 
   const phase = timer.phase
   const activeId = phase === 'focus' ? (session?.id ?? null) : null
@@ -65,7 +75,9 @@ export function useFocusSession(garden: Garden) {
         const from = prev.timer
         if (from.phase === 'focus' && state.timer.phase === 'review') {
           playChime()
-          notify('Foco concluído', 'Volte pro Sprout e conte se focou de verdade.')
+          // a pausa que vem é a de número completedFocuses + 1 (o RATED soma um)
+          const reminder = pickReminder(water.current.notes, water.current.ownOn, from.completedFocuses + 1)
+          notify('Foco concluído', ['Volte pro Sprout e conte se focou de verdade.', reminder && reminderLine(reminder)].filter(Boolean).join('\n'))
         }
         if (from.phase === 'break' && state.timer.phase === 'idle' && from.elapsedMs >= from.breakTotalMs - 1_500) {
           playChime()

@@ -1,6 +1,6 @@
 // Ficha (conta): no topo, a foto (que é o botão de trocar) e o @ grande, com a data e o e-mail
 // embaixo; depois o perfil (nome de usuário, que é como os amigos te acham, e fuso, que define o
-// "hoje" do limite diário) e, discreto no fim, sair.
+// "hoje" do limite diário), o lembrete de água nas pausas e, discreto no fim, sair.
 import { Fragment, useState, type CSSProperties, type FormEvent } from 'react'
 import { motion } from 'motion/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -12,6 +12,7 @@ import { supabase } from '../../lib/supabase'
 import { toast } from '../../lib/toast'
 import { useFocusStore } from '../../stores/focusStore'
 import { useAuth } from '../auth/authContext'
+import { WaterSettings } from '../water/WaterSettings'
 import { AvatarPicker } from './AvatarPicker'
 import { profileKey, useProfile } from './queries'
 import { normalizeUsername, USERNAME_HINT, usernameError } from './username'
@@ -51,6 +52,8 @@ export function AccountScreen() {
       {profile.data && (
         <ProfileForm key={profile.data.id} userId={userId} username={profile.data.username} timezone={profile.data.timezone} />
       )}
+
+      {profile.data && <WaterSettings userId={userId} on={profile.data.water_reminder === true} />}
 
       <motion.div variants={fadeUp}>
         <Button

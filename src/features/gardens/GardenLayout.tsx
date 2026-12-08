@@ -14,6 +14,7 @@ import { useGardenStats } from '../stats/queries'
 import { useProfile } from '../account/queries'
 import type { GardenOutletContext } from './gardenContext'
 import { useGardenFlowers } from '../friends/queries'
+import { useWaterShow } from '../water/waterShow'
 import { GardenStage } from './GardenStage'
 import { rememberGarden } from './lastGarden'
 import { useGarden, usePlants } from './queries'
@@ -31,6 +32,8 @@ export function GardenLayout() {
   // foco e revisão: a cena ocupa a tela toda, atrás da ficha (modo imersivo)
   const immersive = useFocusStore((s) => s.timer.phase === 'focus' || s.timer.phase === 'review')
   const withered = useFocusStore((s) => s.timer.phase === 'failed')
+  // "Bebi" na pausa: a regada toca na ilha deste jardim (só a animação)
+  const drinkShow = useWaterShow((s) => (s.gardenId === gardenId ? s.show : null))
   // o índice destaca o último jardim aberto
   const loaded = garden.isSuccess
   useEffect(() => {
@@ -74,6 +77,7 @@ export function GardenLayout() {
             raining={raining}
             seal={context.seal}
             flowers={flowers.data}
+            gifts={drinkShow}
           />
         </div>
       </figure>

@@ -25,6 +25,7 @@ export type FeedEvent = Fn<'friend_feed'>[number]
 export type NudgeReply = Fn<'nudge_replies'>[number]
 export type GardenCare = Fn<'friend_garden_care'>[number]
 export type FriendFocusing = Fn<'friends_focusing'>[number]
+export type WaterNote = Fn<'my_water_notes'>[number]
 
 /** Motivos que o navegador pode relatar ao falhar uma sessão. */
 export type ReportedFailReason = 'gave_up' | 'page_closed'
@@ -343,4 +344,32 @@ export async function friendGardenCare(userId: string): Promise<GardenCare[]> {
 
 export async function friendsFocusing(): Promise<FriendFocusing[]> {
   return unwrap(await supabase.rpc('friends_focusing'))
+}
+
+// ---------- lembrete de água na pausa ----------
+
+/** Recados de água que eu recebi (de quem ainda é amigo). */
+export async function myWaterNotes(): Promise<WaterNote[]> {
+  return unwrap(await supabase.rpc('my_water_notes'))
+}
+
+/** O recado que eu deixei pra esse amigo (null = nenhum). */
+export async function waterNoteTo(userId: string): Promise<string | null> {
+  const rows = unwrap(await supabase.from('water_notes').select('note').eq('to_id', userId).limit(1))
+  return rows[0]?.note ?? null
+}
+
+/** Deixa ou troca o recado de água pra um amigo; em branco tira. */
+export async function setWaterNote(to: string, note: string): Promise<void> {
+  unwrap(await supabase.rpc('set_water_note', { p_to: to, p_note: note.trim() }))
+}
+
+/** Apaga um recado de água que eu recebi. */
+export async function dismissWaterNote(from: string): Promise<void> {
+  unwrap(await supabase.rpc('dismiss_water_note', { p_from: from }))
+}
+
+/** "Bebi": avisa quem mandou o recado. false = não tinha a quem avisar (ou já avisou há pouco). */
+export async function drankWater(from: string): Promise<boolean> {
+  return unwrap(await supabase.rpc('drank_water', { p_from: from }))
 }

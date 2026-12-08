@@ -149,6 +149,13 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      water_notes: {
+        /** recado de água de um amigo, mostrado nas pausas de quem recebeu (até 80 letras) */
+        Row: { from_id: string; note: string; to_id: string; updated_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -158,12 +165,15 @@ export type Database = {
           username: string | null
           /** foto de perfil no bucket `avatars` (null = o raminho desenhado) */
           avatar_path: string | null
+          /** lembrete de água nas pausas, ligado pela própria pessoa na ficha */
+          water_reminder: boolean
         }
         Insert: never
         Update: {
           timezone?: string
           username?: string | null
           avatar_path?: string | null
+          water_reminder?: boolean
         }
         Relationships: []
       }
@@ -302,6 +312,13 @@ export type Database = {
       nudge_replies: { Args: never; Returns: { gift_id: string; minutes: number; to_id: string; to_username: string | null }[] }
       mark_nudge_replies_seen: { Args: never; Returns: number }
       mark_gifts_seen: { Args: never; Returns: number }
+      set_water_note: { Args: { p_note: string; p_to: string }; Returns: undefined }
+      dismiss_water_note: { Args: { p_from: string }; Returns: undefined }
+      my_water_notes: {
+        Args: never
+        Returns: { from_id: string; from_username: string | null; note: string; updated_at: string }[]
+      }
+      drank_water: { Args: { p_from: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

@@ -1357,3 +1357,56 @@ movimento" a névoa fica parada e não há hover; nenhum re-render do React por 
     normal 15,5/16 contra 17,2/17,6 sem névoa (−9%), cervinho 11,4/10,9 contra 12,2 (−8%). O
     toque no shader não custa nada medível (sem névoa e com toque: igual ao de antes).
   - typecheck, lint, test (267) e build passando.
+
+### Lembrete de água na pausa (2026-12-07)
+
+Pedido do Edu (ideia fechada com o Claude do navegador): um aviso pra beber água, pensado pra
+Nanda mas feito como feature de todo mundo, sem `if` por id. Decidido com o Edu:
+- quem liga: recado de amigo ("@edu: vai beber água, malovi") + uma chave na ficha pra ligar o
+  lembrete pra si mesmo (texto padrão). Quem recebe um recado pode apagar;
+- quando: em toda pausa (é amarrado à fase `break` da máquina, não a um `setInterval`);
+- "Bebi": avisa quem mandou (vira presente `drink`: "@nanda bebeu água") e rega a ilha dela.
+  A regada do "Bebi" é **só a animação** (mão, regador, terra molhada): não rebrota seca nem mexe
+  no amarelado. Se beber água rebrotasse a árvore morta, desistir do foco deixaria de pesar.
+  Continua valendo "nada faz planta crescer além de foco honesto".
+- canal: a linha mora na ficha da pausa (entra junto com ela, nada aparece sozinho). A pausa só
+  começa depois do "focou de verdade?", com a pessoa olhando a aba; por isso a notificação do
+  sistema que leva a água é a do fim do foco ("Foco concluído"), a que chama quem está em outro app.
+
+Etapas:
+- [x] 1. Migration `lembrete_de_agua` + testes no PGlite (2026-12-07).
+  `supabase/migrations/20261207120000_lembrete_de_agua.sql`: `profiles.water_reminder`, tabela
+  `water_notes` (um recado por par e direção, até 80 letras, só leitura pela RLS), RPCs
+  `set_water_note` (em branco tira), `dismiss_water_note` (quem recebeu apaga), `my_water_notes`
+  (só de quem ainda é amigo) e `drank_water` (presente `drink`, 1 a cada 10 min por amigo; sem
+  recado devolve false, sem erro). `gifts.kind` aceita `drink`. Testes em `supabase/tests/agua.test.ts`.
+  Precisa rodar no Supabase de verdade (`supabase db push` ou colar no SQL Editor).
+- [x] 2. Tipos, api e queries do front (2026-12-07). `database.types.ts` (`water_notes`,
+  `profiles.water_reminder`, as 4 RPCs), `api.ts` (`myWaterNotes`, `waterNoteTo`, `setWaterNote`,
+  `dismissWaterNote`, `drankWater`). Pasta nova `src/features/water/`: `reminder.ts` (função pura
+  `pickReminder`: recado de amigo primeiro, revezando um por pausa; sem recado, a chave da ficha;
+  testes em `reminder.test.ts`) e `queries.ts` (sem a migration no banco, fica vazio e nada quebra).
+- [x] 3. Linha na pausa, "Bebi" e a regada na ilha (2026-12-07). `WaterReminder.tsx` (novo): recado
+  na margem embaixo do tempo da pausa ("recado de @edu" + a frase) com o botão "Bebi". `BreakPanel`
+  escolhe o lembrete pelo `completedFocuses` (cada pausa, um número). `waterShow.ts` (store novo):
+  o "Bebi" toca a regada na ilha do jardim do foco (`GardenLayout` passa `gifts` pro `GardenStage`)
+  e some depois que a terra seca, pra não repetir ao abrir outro jardim. Só animação.
+- [x] 4. Água na notificação do fim do foco (2026-12-07). `useFocusSession.ts`: o "Foco concluído"
+  ganha uma 2ª linha com o lembrete da pausa que vem (o mesmo que a ficha da pausa vai mostrar).
+- [x] 5. "@fulano bebeu água" no bilhete de presentes (2026-12-07). `useReceivedGifts.ts` (`Line.drank`)
+  e `sentence.ts` ("bebeu água", "bebeu água 3 vezes"); chega ao vivo como os outros carinhos, sem
+  animação na ilha de quem recebe. Teste novo em `sentence.test.ts`.
+- [x] 6. Ficha: chave do lembrete e recados recebidos (2026-12-07). `WaterSettings.tsx` (novo, na
+  `AccountScreen`): chave em cápsula (`role="switch"`) "Me lembrar de beber água nas pausas" e a
+  lista "Recados de amigos" com "Apagar". Recado de amigo vale mesmo com a chave desligada.
+- [x] 7. Visita: deixar, trocar e tirar o recado (2026-12-07). `WaterNoteForm.tsx` (novo), embaixo dos
+  carinhos no `FriendGarden` (o arco de 3 ações não mudou): link "Deixar um recado de água", campo
+  de até 80 letras, e depois "nas pausas de @nanda: “…”" com "Trocar" e "Tirar".
+- [x] 8. Conferência (2026-12-07): typecheck, lint, test (284) e build passando. No Chrome com o
+  Supabase local, dois usuários (edu e nanda): recado gravado na visita; no foco nada aparece; na
+  pausa "recado de @edu" + a frase; "Bebi" toca a regada na ilha, grava 1 `drink` sem jardim e a
+  planta fica só com o ponto do foco; o Edu vê "@nanda bebeu água" no bilhete; na ficha a chave
+  salva e "Apagar" tira o recado; sem recado e com a chave, a pausa mostra o texto padrão e o
+  "Bebi" não manda nada a ninguém.
+  - Visto no caminho (já era assim, não mexi): quem não tem nenhum jardim não vê o bilhete de
+    presentes na Início (a tela mostra "Plante o primeiro jardim"), mas eles são marcados como vistos.

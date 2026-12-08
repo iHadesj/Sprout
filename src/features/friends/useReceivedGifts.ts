@@ -27,6 +27,8 @@ export interface Line {
   /** conquistas aplaudidas ("sua macieira adulta") */
   claps: string[]
   seed: boolean
+  /** vezes que bebeu água pelo seu recado ("Bebi" na pausa dele) */
+  drank: number
 }
 
 /** Junta os presentes por quem mandou. */
@@ -41,6 +43,7 @@ function byFriend(gifts: UnseenGift[]): Line[] {
       flowers: [],
       claps: [],
       seed: false,
+      drank: 0,
     }
     if (g.kind === 'water') {
       line.water = true
@@ -50,6 +53,7 @@ function byFriend(gifts: UnseenGift[]): Line[] {
     else if (g.kind === 'flower') line.flowers.push(...g.notes)
     else if (g.kind === 'clap') line.claps.push(...g.notes)
     else if (g.kind === 'seed') line.seed = true
+    else if (g.kind === 'drink') line.drank += g.amount
     map.set(g.from_id, line)
   }
   return [...map.values()]
