@@ -585,8 +585,8 @@ export const OLD_TREE = {
   radius: 0.17,
   sides: 16,
   /** faixa do tronco onde fica o entalhe (raio constante) */
-  bandBottom: 0.15,
-  bandTop: 0.47,
+  bandBottom: 0.135,
+  bandTop: 0.515,
 }
 
 function oldTrunkRadius(y: number): number {

@@ -1410,3 +1410,40 @@ Etapas:
   "Bebi" não manda nada a ninguém.
   - Visto no caminho (já era assim, não mexi): quem não tem nenhum jardim não vê o bilhete de
     presentes na Início (a tela mostra "Plante o primeiro jardim"), mas eles são marcados como vistos.
+
+### Cervo de corpo inteiro, rena de natal e entalhe em relevo (2026-12-23)
+
+O cervinho era um boneco de peças rígidas (emenda aparecendo no pescoço e nas pernas, tronco de
+tubo, casco cilíndrico), os cascos escorregavam no chão durante o pulo e o galope, a versão de
+natal tinha chifre de garfo, e o "E + F" era marrom sobre marrom, ilegível de longe.
+
+- [x] 1. Esqueleto e malha única (2026-12-23). `fawnSkeleton.ts` (novo): 26 ossos com as medidas do
+  `RIG` e o `applyPose`. `fawnGeometry.ts` (reescrito): o volume é descrito por massas fundidas
+  (costelas, garupa, coxas, ombros, pescoço, crânio, focinho) e os anéis da malha são lançados de
+  dentro até a superfície; cada ponto tem pesos pros ossos, então pescoço, ombro e coxa dobram sem
+  emenda. Casco fendido, pálpebra que fecha, boca, narinas. `Fawn.tsx` desenha uma `SkinnedMesh` só
+  (eram umas 17 malhas); o mouse testa duas formas simples invisíveis, não a pele.
+  - Cuidado: a distância de um elipsoide é aproximada perto do centro. O `cast` anda em passo curto
+    e fecha por bisseção; com passo grande aparecia um degrau em volta das costelas.
+- [x] 2. Movimento (2026-12-23), em `fawnMotion.ts`.
+  - Passada (`Gait`): diz quando e onde cada casco pisa, e os ângulos saem disso (`reachWith`,
+    cinemática inversa). O casco apoiado fica cravado no chão. A fuga conta passadas pela distância
+    (`GALLOP_LENGTH`), e o palco escolhe a entrada em pulos inteiros (`HOP_LENGTH`).
+  - Novos na pose: `spine` (coluna dobra), `breath` (ofegante ao chegar), `skin` (couro solto na
+    sacudida), `jaw` (mastiga). O tornozelo (`hoofAngle`) deixa a sola chapada no chão.
+  - Pulo mais lento e mais baixo (0,6 s): antes ele caía 3 vezes mais rápido que um bicho com peso.
+  - Pastando abre uma pata de cada vez e o focinho chega na grama; na chegada levanta uma pata e
+    bate no chão; no susto congela esticado antes de arrancar.
+  - `Drag` (`Fawn.tsx`): molas em orelhas, ponta do rabo e guizo; na fuga ele se deita na curva.
+- [x] 3. Versão de natal (2026-12-23): galhada em curva com seis galhos por lado (um lado não é o
+  espelho exato do outro), nariz redondo com brilho próprio (material `nose`), gola de pelo de
+  inverno, coleira com debrum dourado e guizos, e um guizo grande que balança.
+- [x] 4. Entalhe (2026-12-23). `carving.ts` (reescrito): coração de casca tirada, madeira clara com
+  veios e as letras em corte fundo. Um campo de alturas gera a cor e o normal map, então quem
+  acende e sombreia o corte é o sol da cena. Sem canvas (`DataTexture`), dá pra testar. A faixa do
+  tronco (`OLD_TREE.bandBottom/bandTop`) cresceu e o desenho ficou maior.
+- [x] 5. Conferência (2026-12-23): 301 testes, typecheck, lint e build passando. Testes novos: casco
+  apoiado não escorrega (pulo e galope), pernas sem estalo, focinho na grama, pesos da pele, letras
+  mais escuras que a madeira. Na cena do jardim (campo e neve, dia e noite) com `?cervo=`: fuga
+  some atrás do tronco, o mouse mexe a orelha, o clique no entalhe solta o coração, 75 quadros por
+  segundo no Chrome deste PC. Falta ver num celular.

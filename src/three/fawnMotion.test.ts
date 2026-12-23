@@ -7,6 +7,12 @@ import {
   fawnMoment,
   fleePath,
   footY,
+  footZ,
+  FAWN_SIZE,
+  GALLOP_LENGTH,
+  gallopPose,
+  HOP_LENGTH,
+  hoofAngle,
   grazePose,
   HIDDEN_PAST,
   hopPose,
@@ -32,10 +38,10 @@ const steps = (from: number, to: number, step: number) => Array.from({ length: M
 function hooves(pose: FawnPose): number[] {
   const { pitch, y } = settle(pose)
   return [
-    footY('front', pose.front[0], pitch, pose.roll, 1),
-    footY('front', pose.front[1], pitch, pose.roll, -1),
-    footY('hind', pose.hind[0], pitch, pose.roll, 1),
-    footY('hind', pose.hind[1], pitch, pose.roll, -1),
+    footY('front', pose.front[0], pitch, pose.roll, 1, pose.spine),
+    footY('front', pose.front[1], pitch, pose.roll, -1, pose.spine),
+    footY('hind', pose.hind[0], pitch, pose.roll, 1, pose.spine),
+    footY('hind', pose.hind[1], pitch, pose.roll, -1, pose.spine),
   ].map((h) => h + y)
 }
 
@@ -48,8 +54,8 @@ describe('esqueleto', () => {
   it('agachado, o corpo inclina até as patas da frente e de trás tocarem juntas', () => {
     const pose = hopPose(0, 0.2)
     const { pitch, y } = settle(pose)
-    const front = footY('front', pose.front[0], pitch) + y
-    const hind = footY('hind', pose.hind[0], pitch) + y
+    const front = footY('front', pose.front[0], pitch, 0, 1, pose.spine) + y
+    const hind = footY('hind', pose.hind[0], pitch, 0, 1, pose.spine) + y
     expect(front).toBeCloseTo(0, 3)
     expect(hind).toBeCloseTo(0, 3)
     expect(y).toBeLessThan(0) // agachar abaixa o corpo
@@ -105,6 +111,80 @@ describe('pulo', () => {
 
   it('termina na mesma pose em que começa (os pulos emendam sem tranco)', () => {
     expect(hopPose(1, 0.12)).toEqual(hopPose(0, 0.12))
+  })
+})
+
+/** Casco por casco: altura do chão e onde ele está no mundo, com o corpo já tendo andado `gone`. */
+function onGround(pose: FawnPose, gone: number) {
+  const { pitch } = settle(pose)
+  const legs = [['front', pose.front[0], 1], ['front', pose.front[1], -1], ['hind', pose.hind[0], 1], ['hind', pose.hind[1], -1]] as const
+  const heights = hooves(pose)
+  return legs.map(([pair, leg, side], i) => ({ y: heights[i], z: gone + footZ(pair, leg, pitch, pose.roll, side, pose.spine) }))
+}
+
+/** O maior passo em falso: quanto um casco apoiado em dois quadros seguidos andou no chão. */
+function slip(frame: (u: number) => { pose: FawnPose; gone: number }, cycles: number) {
+  let worst = 0
+  let steps = 0
+  const h = 0.01
+  for (let u = 0; u < cycles - h; u += h) {
+    const [a, b] = [frame(u), frame(u + h)].map(({ pose, gone }) => onGround(pose, gone))
+    a.forEach((foot, i) => {
+      // apoiado mesmo, não quase pousando
+      if (foot.y > 1e-6 || b[i].y > 1e-6) return
+      steps++
+      worst = Math.max(worst, Math.abs(b[i].z - foot.z))
+    })
+  }
+  return { worst, steps }
+}
+
+describe('cascos plantados', () => {
+  it('no galope o casco apoiado não escorrega: o corpo é que passa por cima dele', () => {
+    const { worst, steps: n } = slip((u) => ({ pose: gallopPose(u), gone: (u * GALLOP_LENGTH) / FAWN_SIZE }), 1)
+    expect(n).toBeGreaterThan(60)
+    // por centésimo de passada o corpo anda 6,6 mm (na escala do esqueleto); o casco, quase nada
+    expect(worst).toBeLessThan(0.0012)
+  })
+
+  it('no pulo também, com o avanço que a linha do tempo dá', () => {
+    const show = { act: 'chegada' as const, seed: 7 }
+    const [first] = hopShapes(4, show.seed)
+    const frame = (u: number) => {
+      const now = fawnMoment(WAIT_SECONDS + u * first.seconds, 4, show)
+      return { pose: now.pose, gone: (now.travel * 4 * HOP_LENGTH) / FAWN_SIZE }
+    }
+    const { worst, steps: n } = slip(frame, 1)
+    expect(n).toBeGreaterThan(60)
+    expect(worst).toBeLessThan(0.0012)
+  })
+
+  it('no galope nenhum casco afunda, e há um instante com os quatro no ar', () => {
+    const lows = steps(0, 1, 0.01).map((u) => Math.min(...hooves(gallopPose(u))))
+    expect(Math.min(...lows)).toBeGreaterThanOrEqual(-1e-6)
+    expect(Math.max(...lows)).toBeGreaterThan(0.004)
+  })
+
+  it('a altura do corpo no galope muda sem tranco', () => {
+    const h = 0.01
+    const body = (u: number) => settle(gallopPose(u)).y
+    for (const u of steps(h, 1 - h, h)) expect(Math.abs(body(u + h) - 2 * body(u) + body(u - h))).toBeLessThan(0.0015)
+  })
+
+  it('as pernas não dão salto de um quadro pro outro, nem quando o casco toca ou larga o chão', () => {
+    const angles = (p: FawnPose) => [...p.front, ...p.hind].flatMap((l) => [l.upper, l.lower])
+    for (const pose of [(u: number) => gallopPose(u), (u: number) => hopPose(u % 1, 0.065)]) {
+      for (const u of steps(0, 1, 0.005)) {
+        const [a, b] = [angles(pose(u)), angles(pose(u + 0.005))]
+        a.forEach((v, i) => expect(Math.abs(b[i] - v)).toBeLessThan(0.17))
+      }
+    }
+  })
+
+  it('apoiado, o casco fica chapado no chão; no ar, pende pra trás', () => {
+    const leg = { upper: 0.3, lower: 0.2 }
+    expect(hoofAngle('front', leg, 0.1, 0, 0)).toBeCloseTo(-0.6)
+    expect(hoofAngle('front', leg, 0.1, 0, 0.1)).toBeGreaterThan(0.2)
   })
 })
 

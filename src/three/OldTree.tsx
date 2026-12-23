@@ -4,22 +4,25 @@
 // É cenário: não está no banco e não conta como planta.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { BufferAttribute, CylinderGeometry, Group } from 'three'
-import { carvingTexture } from './carving'
+import { BufferAttribute, CylinderGeometry, Group, MeshStandardMaterial, Vector2 } from 'three'
+import { carvingTextures } from './carving'
 import { createFacetMaterial, type FacetMaterial } from './facetMaterial'
 import { heartGeometry } from './heart'
 import type { IslandShape } from './islandGeometry'
 import { OLD_TREE, oldTreeBandRadius, oldTreeGeometry } from './treeGeometry'
 
-/** Abertura (em radianos) do pedaço de casca com o entalhe. */
-const ARC = 1.7
+/**
+ * Abertura (em radianos) do pedaço de casca com o entalhe: a que deixa ele quadrado, já que o
+ * desenho é quadrado (largura no arco = altura da faixa).
+ */
+const ARC = (OLD_TREE.bandTop - OLD_TREE.bandBottom) / (oldTreeBandRadius() * 1.025)
 const HEART_LIFE = 2.6
 
 /** Pedaço de cilindro um tiquinho por fora do tronco, na faixa reta. */
 function carvingGeometry() {
   const { bandBottom, bandTop } = OLD_TREE
   const r = oldTreeBandRadius() * 1.025
-  const geometry = new CylinderGeometry(r, r, bandTop - bandBottom, 24, 1, true, -ARC / 2, ARC)
+  const geometry = new CylinderGeometry(r, r, bandTop - bandBottom, 32, 1, true, -ARC / 2, ARC)
   geometry.translate(0, (bandTop + bandBottom) / 2, 0)
   // atributos que o material facetado espera: cor branca (a textura dá a cor), sem amarelar e sem arestas
   const n = geometry.getAttribute('position').count
@@ -47,8 +50,13 @@ export function OldTree({ place, heightAt, material, motion, snowy = false }: Ol
   const carving = useMemo(() => carvingGeometry(), [])
   const carvingMaterial = useMemo(() => {
     // mesmo vento das árvores: o entalhe balança junto com o tronco
-    const m = createFacetMaterial({ edge: 0, rim: 0.12, wind: 0.045, roughness: 0.9 })
-    m.map = carvingTexture()
+    const m = createFacetMaterial({ edge: 0, rim: 0.06, wind: 0.045, roughness: 0.78 }) as FacetMaterial & MeshStandardMaterial
+    const { map, normalMap } = carvingTextures()
+    m.map = map
+    // o relevo: a luz do sol bate de um lado do corte e o outro fica na sombra, de verdade
+    m.normalMap = normalMap
+    m.normalScale = new Vector2(1, 1)
+    m.flatShading = false
     m.transparent = true
     m.depthWrite = false
     m.polygonOffset = true
@@ -60,6 +68,7 @@ export function OldTree({ place, heightAt, material, motion, snowy = false }: Ol
     () => () => {
       carving.dispose()
       carvingMaterial.map?.dispose()
+      carvingMaterial.normalMap?.dispose()
       carvingMaterial.dispose()
       heart.geometry.dispose()
       heart.material.dispose()

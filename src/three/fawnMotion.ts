@@ -57,7 +57,18 @@ export interface FawnPose {
   tailWag: number
   /** 0 = olho aberto, 1 = fechado */
   blink: number
+  /** coluna: positivo = lombo arqueado (corpo recolhido), negativo = esticado */
+  spine: number
+  /** respiração: -1 a 1, enche e esvazia as costelas */
+  breath: number
+  /** pele solta: o quanto o couro do tronco gira por cima do osso (sacudida), em radianos */
+  skin: number
+  /** mandíbula: pro lado (mastigando) e pra baixo, em radianos */
+  jaw: [number, number]
 }
+
+/** Tamanho do cervinho na ilha (1 = 0,5 de altura até a ponta da orelha). */
+export const FAWN_SIZE = 1.4
 
 /** Medidas do esqueleto (unidades da cena, antes da escala). A geometria usa as mesmas. */
 export const RIG = {
@@ -67,12 +78,13 @@ export const RIG = {
   hind: { x: 0.04, y: 0.225, z: -0.112, upper: 0.115, lower: 0.118 },
   /** perna de trás parada: coxa pra trás, canela voltando pra frente (o "joelho ao contrário") */
   hindRest: { upper: 0.38, lower: -0.46 },
+  /** do tornozelo até a sola: o fim da canela (`lower` conta a perna inteira, com o casco) */
+  hoof: 0.028,
   /**
-   * Pescoço em dois gomos: a base sai de dentro do peito e o de cima leva a cabeça. Cada junta
-   * é o centro de uma esfera da geometria, então girar nunca abre buraco. `split` = quanto da
-   * dobra fica na base (o pescoço de bicho dobra mais lá embaixo, perto do ombro).
+   * Pescoço em três ossos: três dobras pequenas fazem uma curva, uma só faz um cotovelo.
+   * `split` = quanto da dobra fica em cada um (bicho dobra mais lá embaixo, perto do ombro).
    */
-  neck: { y: 0.25, z: 0.118, base: 0.068, top: 0.07, split: 0.6 },
+  neck: { y: 0.25, z: 0.118, bone: 0.044, split: [0.42, 0.33, 0.25] },
   tail: { y: 0.272, z: -0.166 },
 }
 
@@ -83,25 +95,47 @@ type V3 = [number, number, number]
 const rotX = ([x, y, z]: V3, a: number): V3 => [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)]
 const rotZ = ([x, y, z]: V3, a: number): V3 => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z]
 
-/**
- * Altura do casco (0 = chão com o corpo parado) pra uma perna, com o tronco inclinado `pitch` e
- * tombado `roll`. `side` = +1 pra perna esquerda (+x), -1 pra direita. É a mesma conta que o
- * three faz com os grupos do Fawn.tsx: canela dentro da coxa, coxa dentro do tronco.
- */
-export function footY(pair: Pair, leg: LegPose, pitch: number, roll = 0, side = 1): number {
+/** A coluna dobra no meio: o peito gira metade pra um lado e a garupa metade pro outro. */
+export const spineAt = (pair: Pair, spine: number) => (pair === 'front' ? 0.5 : -0.5) * spine
+
+/** Onde fica o tornozelo em relação ao meio do tronco. As mesmas contas dos ossos (fawnSkeleton.ts). */
+function anklePoint(pair: Pair, leg: LegPose, pitch: number, roll: number, side: number, spine: number): V3 {
   const j = RIG[pair]
-  const knee = rotX([0, -j.lower, 0], leg.lower)
+  const knee = rotX([0, -(j.lower - RIG.hoof), 0], leg.lower)
   let v = rotX(rotZ([0, knee[1] - j.upper, knee[2]], leg.out ?? 0), leg.upper)
-  v = [v[0] + side * j.x, v[1] + j.y - RIG.pivotY, v[2] + j.z]
-  v = rotX(rotZ(v, roll), pitch)
-  return RIG.pivotY + v[1]
+  v = rotX([v[0] + side * j.x, v[1] + j.y - RIG.pivotY, v[2] + j.z], spineAt(pair, spine))
+  return rotX(rotZ(v, roll), pitch)
 }
 
-const lowest = (pair: Pair, legs: [LegPose, LegPose], pitch: number, roll: number) =>
-  Math.min(footY(pair, legs[0], pitch, roll, 1), footY(pair, legs[1], pitch, roll, -1))
+/**
+ * Altura da sola do casco (0 = chão com o corpo parado) pra uma perna, com o tronco inclinado
+ * `pitch` e tombado `roll`. `side` = +1 pra perna esquerda (+x), -1 pra direita. O casco apoiado
+ * fica sempre chapado no chão (quem gira é o tornozelo), então a sola está `RIG.hoof` abaixo dele.
+ */
+export function footY(pair: Pair, leg: LegPose, pitch: number, roll = 0, side = 1, spine = 0): number {
+  return RIG.pivotY + anklePoint(pair, leg, pitch, roll, side, spine)[1] - RIG.hoof
+}
+
+/** Onde o casco está pra frente ou pra trás do meio do corpo (pra conferir que ele não escorrega). */
+export function footZ(pair: Pair, leg: LegPose, pitch: number, roll = 0, side = 1, spine = 0): number {
+  return anklePoint(pair, leg, pitch, roll, side, spine)[2]
+}
+
+/**
+ * Giro do tornozelo. Perto do chão, o que deixa o casco chapado nele; no ar, o casco pende
+ * dobrado pra trás, mais quanto mais a perna está recolhida.
+ */
+export function hoofAngle(pair: Pair, leg: LegPose, pitch: number, spine: number, height: number): number {
+  const flat = clamp(-(pitch + spineAt(pair, spine) + leg.upper + leg.lower), -1.1, 1.1)
+  const loose = pair === 'front' ? 0.2 + 0.35 * Math.max(0, leg.lower) : 0.35 + 0.25 * Math.max(0, -leg.lower)
+  return lerp(flat, loose, smooth(0.004, 0.045, height))
+}
+
+const lowest = (pair: Pair, legs: [LegPose, LegPose], pitch: number, roll: number, spine: number) =>
+  Math.min(footY(pair, legs[0], pitch, roll, 1, spine), footY(pair, legs[1], pitch, roll, -1, spine))
 
 /** O casco mais baixo de todos, pra uma inclinação. */
-const lowestFoot = (pose: FawnPose, pitch: number) => Math.min(lowest('front', pose.front, pitch, pose.roll), lowest('hind', pose.hind, pitch, pose.roll))
+const lowestFoot = (pose: FawnPose, pitch: number) => Math.min(lowest('front', pose.front, pitch, pose.roll, pose.spine), lowest('hind', pose.hind, pitch, pose.roll, pose.spine))
 
 /**
  * Onde o corpo fica: a inclinação e a altura do meio do tronco.
@@ -116,7 +150,7 @@ export function settle(pose: FawnPose): { pitch: number; y: number } {
   const both = Math.min(front, hind)
   if (both > 0) {
     // método da secante: acha a inclinação em que os dois pares de patas ficam na mesma altura
-    const gap = (p: number) => lowest('front', pose.front, p, pose.roll) - lowest('hind', pose.hind, p, pose.roll)
+    const gap = (p: number) => lowest('front', pose.front, p, pose.roll, pose.spine) - lowest('hind', pose.hind, p, pose.roll, pose.spine)
     let p0 = 0
     let p1 = 0.05
     for (let i = 0; i < 8; i++) {
@@ -129,8 +163,8 @@ export function settle(pose: FawnPose): { pitch: number; y: number } {
     }
     pitch = lerp(pose.pitch, p1, both)
   }
-  const lowFront = lowest('front', pose.front, pitch, pose.roll)
-  const lowHind = lowest('hind', pose.hind, pitch, pose.roll)
+  const lowFront = lowest('front', pose.front, pitch, pose.roll, pose.spine)
+  const lowHind = lowest('hind', pose.hind, pitch, pose.roll, pose.spine)
   const low = Math.min(lowFront, lowHind)
   let y = pose.lift - low
   if (front + hind > 1e-6) {
@@ -163,6 +197,10 @@ function stand(): FawnPose {
     tail: 0,
     tailWag: 0,
     blink: 0,
+    spine: 0,
+    breath: 0,
+    skin: 0,
+    jaw: [0, 0],
   }
 }
 
@@ -172,7 +210,7 @@ function mixLeg(a: LegPose, b: LegPose, k: number): LegPose {
 
 /** Mistura de duas poses (0 = a, 1 = b). */
 export function mixPose(a: FawnPose, b: FawnPose, k: number): FawnPose {
-  const n = (key: 'lift' | 'pitch' | 'roll' | 'squash' | 'neck' | 'sway' | 'headPitch' | 'headRoll' | 'look' | 'tail' | 'tailWag' | 'blink') => lerp(a[key], b[key], k)
+  const n = (key: 'lift' | 'pitch' | 'roll' | 'squash' | 'neck' | 'sway' | 'headPitch' | 'headRoll' | 'look' | 'tail' | 'tailWag' | 'blink' | 'spine' | 'breath' | 'skin') => lerp(a[key], b[key], k)
   return {
     lift: n('lift'),
     roll: n('roll'),
@@ -190,6 +228,10 @@ export function mixPose(a: FawnPose, b: FawnPose, k: number): FawnPose {
     tail: n('tail'),
     tailWag: n('tailWag'),
     blink: n('blink'),
+    spine: n('spine'),
+    breath: n('breath'),
+    skin: n('skin'),
+    jaw: [lerp(a.jaw[0], b.jaw[0], k), lerp(a.jaw[1], b.jaw[1], k)],
   }
 }
 
@@ -277,50 +319,176 @@ function airborne(pose: FawnPose, u: number, frame: (u: number) => FawnPose, fro
   return pose
 }
 
+// ---------- passadas ----------
+//
+// Antes, cada perna seguia uma tabela de ângulos e o casco ia parar onde desse: apoiado, ele
+// escorregava no chão. Agora é ao contrário, como na animação de personagem: a passada diz
+// quando e onde cada casco pisa, e os ângulos da perna saem disso (cinemática inversa). O casco
+// apoiado fica cravado no mesmo ponto do chão enquanto o corpo passa por cima dele.
+
+/** Uma perna dentro da passada, em frações do ciclo e em medidas do esqueleto. */
+interface Step {
+  /** quando o casco toca o chão e quanto do ciclo ele fica apoiado */
+  touch: number
+  stance: number
+  /** quanto à frente do quadril ele pisa */
+  reach: number
+  /** quanto a perna encolhe no ar, e quando (menor que 1 = encolhe mais cedo) */
+  fold: number
+  early: number
+}
+
+interface Gait {
+  /** quanto o corpo anda por ciclo */
+  length: number
+  front: [Step, Step]
+  hind: [Step, Step]
+  /** quanto do ciclo já andou; cresce sempre, e `advance(u + 1) = advance(u) + 1` */
+  advance: (u: number) => number
+  body: (u: number) => { y: number; pitch: number; spine: number }
+}
+
+const frac = (x: number) => x - Math.floor(x)
+
+/** O quadril (ou ombro), em relação ao meio do corpo parado: [altura do chão, frente]. */
+function hipAt(gait: Gait, pair: Pair, u: number): [number, number] {
+  const { y, pitch, spine } = gait.body(u)
+  const v = rotX([0, RIG[pair].y - RIG.pivotY, RIG[pair].z], pitch + spineAt(pair, spine))
+  return [RIG.pivotY + y + v[1], v[2]]
+}
+
+/** Está pisando em `u`? */
+const planted = (step: Step, u: number) => {
+  const phase = frac(u - step.touch)
+  return phase <= step.stance + 1e-9 || phase >= 1 - 1e-9
+}
+
+/** Onde o tornozelo tem que estar em `u`: [altura, frente], em relação ao meio do corpo parado. */
+function ankleAt(gait: Gait, pair: Pair, step: Step, u: number): [number, number] {
+  const phase = planted(step, u) && frac(u - step.touch) > step.stance + 1e-9 ? 0 : frac(u - step.touch)
+  const touch = u - phase
+  const onGround = (x: number): [number, number] => [RIG.hoof, RIG[pair].z + step.reach - gait.length * (gait.advance(x) - gait.advance(touch))]
+  if (phase <= step.stance + 1e-9) return onGround(u)
+
+  // no ar a perna é do corpo, não do chão: o caminho é em relação ao quadril, saindo e chegando
+  // com a velocidade que o casco tinha apoiado (sem tranco)
+  const air = 1 - step.stance
+  const s = (phase - step.stance) / air
+  const lift = touch + step.stance
+  const from = onGround(lift)
+  const to: [number, number] = [RIG.hoof, RIG[pair].z + step.reach]
+  const hip0 = hipAt(gait, pair, lift)
+  const hip1 = hipAt(gait, pair, touch + 1)
+  const e = 0.004
+  const before = onGround(lift - e)
+  const hipBefore = hipAt(gait, pair, lift - e)
+  const hipAfter = hipAt(gait, pair, touch + 1 + e)
+  const after = to[1] - gait.length * (gait.advance(touch + 1 + e) - gait.advance(touch + 1))
+  const FOLLOW = 0.6
+  const v0 = [0, 1].map((n) => ((from[n] - hip0[n] - (before[n] - hipBefore[n])) / e) * air * FOLLOW)
+  const v1 = [(hip1[0] - hipAfter[0]) / e, (after - hipAfter[1] - (to[1] - hip1[1])) / e].map((v) => v * air * FOLLOW)
+  const skew = s ** step.early
+  const fold = step.fold * 16 * skew * skew * (1 - skew) * (1 - skew)
+  const hip = hipAt(gait, pair, u)
+  return [hip[0] + hermite(from[0] - hip0[0], to[0] - hip1[0], v0[0], v1[0], s) + fold, hip[1] + hermite(from[1] - hip0[1], to[1] - hip1[1], v0[1], v1[1], s)]
+}
+
+/**
+ * Cinemática inversa: os ângulos de coxa e canela que levam o tornozelo até `ankle`. São dois
+ * ossos, então é a lei dos cossenos. O joelho da frente dobra pra trás e o jarrete pra frente.
+ */
+function reachWith(pair: Pair, hip: [number, number], ankle: [number, number], turned: number): LegPose {
+  const upper = RIG[pair].upper
+  const cannon = RIG[pair].lower - RIG.hoof
+  const dy = ankle[0] - hip[0]
+  const dz = ankle[1] - hip[1]
+  // perto de esticar toda, a perna freia em vez de travar: sem isso o joelho dava um estalo
+  const longest = upper + cannon
+  const soft = longest * 0.975
+  const wanted = Math.max(Math.hypot(dy, dz), Math.abs(upper - cannon) + 0.012)
+  const far = wanted < soft ? wanted : soft + (longest * 0.998 - soft) * (1 - Math.exp(-(wanted - soft) / (longest * 0.998 - soft)))
+  const bend = Math.acos(clamp((far * far - upper * upper - cannon * cannon) / (2 * upper * cannon), -1, 1)) * (pair === 'front' ? 1 : -1)
+  return leg(Math.atan2(-dz, -dy) - turned - Math.atan2(cannon * Math.sin(bend), upper + cannon * Math.cos(bend)), bend)
+}
+
+/** As quatro pernas e o corpo de uma passada, no instante `u` do ciclo. */
+function stride(gait: Gait, u: number): FawnPose {
+  const pose = stand()
+  const { y, pitch, spine } = gait.body(u)
+  pose.pitch = pitch
+  pose.spine = spine
+  const solve = (pair: Pair) => gait[pair].map((step) => reachWith(pair, hipAt(gait, pair, u), ankleAt(gait, pair, step, u), pitch + spineAt(pair, spine))) as [LegPose, LegPose]
+  pose.front = solve('front')
+  pose.hind = solve('hind')
+  pose.contact = [gait.front.some((s) => planted(s, u)) ? 1 : 0, gait.hind.some((s) => planted(s, u)) ? 1 : 0]
+  // com um par apoiado o settle acha a altura pelos cascos (dá a mesma); no ar, vai por aqui
+  pose.lift = pose.contact[0] + pose.contact[1] > 0 ? 0 : Math.max(0, y + lowestFoot(pose, pitch))
+  return pose
+}
+
 // O pulo de filhote (o "bound" de cervo), olhando bicho de verdade:
-// 1. agachado, as patas de trás embaixo da barriga;
+// 1. agachado, lombo arqueado, as patas de trás embaixo da barriga;
 // 2. as da frente saem primeiro, dobrando o joelho; as de trás ficam plantadas e esticam,
-//    empurrando o corpo pra cima e pra frente (focinho sobe);
-// 3. no ar: logo depois de sair, as de trás ainda esticadas pra trás e as da frente se
-//    abrindo pra frente; no alto, as de trás já vêm dobrando pra baixo do corpo;
+//    empurrando o corpo pra cima e pra frente (focinho sobe, a coluna estica);
+// 3. no ar: as de trás seguem o embalo pra trás e só então dobram pra baixo do corpo;
 // 4. pousa com as da FRENTE (focinho desce) e o corpo passa por cima delas;
-// 5. as de trás descem embaixo da barriga e ele já está agachado pro próximo.
-// colunas: tempo | frente (coxa, canela) | trás (coxa, canela) | inclinação | pescoço | orelhas | rabo | achatar
+// 5. a coluna recolhe, as de trás descem embaixo da barriga e ele já está agachado pro próximo.
+// colunas: tempo | inclinação | coluna | pescoço | orelhas | rabo | achatar
 const HOP = [
-  [0.0, 0.26, 0.42, 0.2, -0.86, 0.0, 0.62, 0.3, 0.15, 0.97], // agachado, patas de trás embaixo da barriga
-  [0.1, -0.3, 1.15, 0.48, -0.74, -0.14, 0.54, 0.1, 0.3, 1.0], // as da frente saem, as de trás esticando
-  [0.2, -0.55, 1.5, 0.9, -0.2, -0.2, 0.44, -0.2, 0.5, 1.02], // as de trás saem do chão, esticadas
-  [0.33, -0.82, 1.05, 0.98, -0.62, -0.12, 0.44, -0.35, 0.62, 1.01], // no ar, se abrindo
-  [0.47, -0.86, 0.32, 0.55, -1.2, 0.05, 0.52, -0.25, 0.55, 1.0], // no alto: frente estica, trás recolhe
-  [0.6, -0.36, 0.0, 0.3, -1.15, 0.14, 0.62, 0.1, 0.4, 0.99], // toca o chão com as da frente
-  [0.72, 0.02, 0.55, 0.12, -1.0, 0.1, 0.66, 0.45, 0.3, 0.97], // passa por cima delas, as de trás vindo
-  [0.85, 0.22, 0.38, 0.16, -0.86, 0.02, 0.64, 0.4, 0.2, 0.965], // as de trás tocam: agachado de novo
-  [1.0, 0.26, 0.42, 0.2, -0.86, 0.0, 0.62, 0.3, 0.15, 0.97],
+  [0.0, 0.0, 0.3, 0.62, 0.3, 0.15, 0.985],
+  [0.1, -0.11, 0.1, 0.56, 0.1, 0.3, 1.0],
+  [0.2, -0.17, -0.16, 0.46, -0.2, 0.5, 1.012],
+  [0.33, -0.09, -0.2, 0.44, -0.35, 0.62, 1.008],
+  [0.47, 0.05, -0.02, 0.5, -0.25, 0.55, 1.0],
+  [0.6, 0.15, 0.12, 0.6, 0.1, 0.4, 0.995],
+  [0.74, 0.1, 0.32, 0.66, 0.45, 0.3, 0.984],
+  [0.88, 0.02, 0.4, 0.66, 0.4, 0.2, 0.98],
+  [1.0, 0.0, 0.3, 0.62, 0.3, 0.15, 0.985],
 ]
 /** As patas de trás largam o chão aqui, e as da frente tocam aqui. Entre os dois: voo. */
 const HOP_TAKEOFF = 0.2
-const HOP_LAND = 0.6
+const HOP_LAND = 0.58
+/** Quanto ele anda por pulo na ilha; o palco (planFawn) escolhe a distância em pulos inteiros. */
+export const HOP_LENGTH = 0.5
 
-/** O pulo sem o voo: a pose das pernas e quem está apoiado. */
-function hopFrame(u: number, roll: number): FawnPose {
-  const at = (x: number) => curve(HOP, ((x % 1) + 1) % 1, true)
-  const [fu, fl, hu, hl, pitch, neck, ears, tail, squash] = at(u)
-  // o lado direito vai um tiquinho atrasado: as patas não se mexem como um carimbo
-  const [rfu, rfl, rhu, rhl] = at(u - 0.03)
-  const pose = stand()
-  pose.pitch = pitch
-  pose.contact = [1 - smooth(0.015, 0.075, u) + smooth(HOP_LAND, HOP_LAND + 0.045, u), 1 - smooth(HOP_TAKEOFF - 0.05, HOP_TAKEOFF, u) + smooth(0.77, 0.86, u)]
-  const air = clamp((u - HOP_TAKEOFF) / (HOP_LAND - HOP_TAKEOFF), 0, 1)
-  pose.roll = roll * 4 * air * (1 - air)
-  pose.squash = squash
-  pose.front = [leg(fu, fl), leg(rfu, rfl)]
-  pose.hind = [leg(hu, hl), leg(rhu, rhl)]
-  // pouso: o pescoço dá um tranco pra baixo e as orelhas batem, um tiquinho depois das patas
-  pose.neck = neck + 0.1 * cycleBump(u, 0.68, 0.22)
-  const flop = 0.5 * cycleBump(u, 0.7, 0.2)
-  pose.ears = [ears - flop, ears * 0.85 - flop * 1.2]
-  pose.tail = tail
-  return pose
+/** A altura do corpo no pulo (0 = em pé): agacha, empurra, voa, amortece e volta a agachar. */
+function hopHeight(u: number, height: number): number {
+  const CROUCH = -0.034
+  const OFF = -0.004
+  const DOWN = -0.01
+  const LOW = -0.036
+  const span = HOP_LAND - HOP_TAKEOFF
+  // sai do chão com a velocidade de quem vai subir `height` e cair, até onde a perna consegue
+  // empurrar sem o corpo ter que afundar antes (3 vezes a média é o limite da curva cúbica)
+  const v = Math.min((4 * height) / span, (3 * (OFF - CROUCH)) / HOP_TAKEOFF)
+  if (u < HOP_TAKEOFF) return hermite(CROUCH, OFF, 0, v * HOP_TAKEOFF, u / HOP_TAKEOFF)
+  if (u < HOP_LAND) {
+    const mid = (HOP_TAKEOFF + HOP_LAND) / 2
+    const top = OFF + height
+    return u < mid ? hermite(OFF, top, (v * span) / 2, 0, (u - HOP_TAKEOFF) / (mid - HOP_TAKEOFF)) : hermite(top, DOWN, 0, (-v * 0.85 * span) / 2, (u - mid) / (HOP_LAND - mid))
+  }
+  if (u < 0.78) return hermite(DOWN, LOW, -v * 0.85 * 0.6 * (0.78 - HOP_LAND), 0, (u - HOP_LAND) / (0.78 - HOP_LAND))
+  return lerp(LOW, CROUCH, smooth(0.78, 1, u))
+}
+
+function hopGait(height: number): Gait {
+  return {
+    length: HOP_LENGTH / FAWN_SIZE,
+    // o lado direito pisa um tiquinho depois e mais atrás: as patas não caem como um carimbo
+    front: [
+      { touch: 0.58, stance: 0.42, reach: 0.056, fold: 0.066, early: 0.8 },
+      { touch: 0.6, stance: 0.405, reach: 0.044, fold: 0.072, early: 0.84 },
+    ],
+    hind: [
+      { touch: 0.78, stance: 0.415, reach: 0.062, fold: 0.05, early: 1.15 },
+      { touch: 0.8, stance: 0.4, reach: 0.054, fold: 0.056, early: 1.2 },
+    ],
+    advance: (u) => Math.floor(u) + hopAdvance(frac(u)),
+    body: (u) => {
+      const [pitch, spine] = curve(HOP, frac(u), true)
+      return { y: hopHeight(frac(u), height), pitch, spine }
+    },
+  }
 }
 
 /**
@@ -329,7 +497,18 @@ function hopFrame(u: number, roll: number): FawnPose {
  * lado no ar (o peso caindo, que tira o jeito de brinquedo de corda).
  */
 export function hopPose(u: number, height: number, roll = 0): FawnPose {
-  return airborne(hopFrame(u, roll), u, (x) => hopFrame(x, roll), HOP_TAKEOFF, HOP_LAND, height)
+  const x = frac(u)
+  const pose = stride(hopGait(height), x)
+  const [, , neck, ears, tail, squash] = curve(HOP, x, true)
+  const air = clamp((x - HOP_TAKEOFF) / (HOP_LAND - HOP_TAKEOFF), 0, 1)
+  pose.roll = roll * 4 * air * (1 - air)
+  pose.squash = squash
+  // pouso: o pescoço dá um tranco pra baixo e as orelhas batem, um tiquinho depois das patas
+  pose.neck = neck + 0.1 * cycleBump(x, 0.68, 0.22)
+  const flop = 0.5 * cycleBump(x, 0.7, 0.2)
+  pose.ears = [ears - flop, ears * 0.85 - flop * 1.2]
+  pose.tail = tail
+  return pose
 }
 
 /**
@@ -346,8 +525,8 @@ export function hopShapes(hops: number, seed = 0): { seconds: number; height: nu
     const slow = 0.92 + random() * 0.2
     return {
       seconds: HOP_SECONDS * (last ? 1.1 : slow),
-      height: last ? 0.06 + random() * 0.02 : 0.09 + random() * 0.04,
-      roll: (i % 2 === 0 ? 1 : -1) * (0.04 + random() * 0.04),
+      height: last ? 0.036 + random() * 0.01 : 0.052 + random() * 0.026,
+      roll: (i % 2 === 0 ? 1 : -1) * (0.035 + random() * 0.03),
     }
   })
 }
@@ -374,21 +553,36 @@ export const LOOK_SECONDS = 2.9
 /**
  * Parado, olhando pra ela (t em segundos desde o pouso): orelha mexe, cabeça de lado, pisca,
  * rabinho. `from` = a pose em que ele estava (o fim do número que acabou), pra emendar sem pulo.
+ * Depois de pastar ele ainda está mastigando; na chegada, levanta uma pata e bate no chão, como
+ * cervo faz quando estranha alguma coisa.
  */
-export function lookPose(t: number, from: FawnPose = hopPose(1, 0)): FawnPose {
-  const pose = mixPose(from, stand(), smooth(0, 0.5, t))
-  pose.look = smooth(0.2, 0.8, t)
-  const alert = smooth(0.25, 0.65, t)
-  pose.ears = [lerp(0.3, 1, alert), lerp(0.3, 1, alert) - 1.1 * bump(t, 1.1, 0.26) - 0.6 * bump(t, 1.42, 0.2)]
-  pose.neck = lerp(pose.neck, 0.36, alert)
-  pose.headRoll = 0.32 * (smooth(1.45, 1.75, t) - smooth(2.3, 2.6, t))
-  pose.blink = Math.min(1, bump(t, 0.95, 0.16) + bump(t, 1.95, 0.16) + bump(t, 2.15, 0.16))
+export function lookPose(t: number, from: FawnPose = hopPose(1, 0), act?: FawnAct): FawnPose {
+  const pose = mixPose(from, stand(), smooth(0, 0.6, t))
+  pose.look = smooth(0.15, 0.75, t)
+  const alert = smooth(0.2, 0.6, t)
+  // cada orelha tem vida própria: uma gira pra escutar o lado enquanto a outra fica na câmera
+  pose.ears = [lerp(0.3, 1, alert) - 0.5 * bump(t, 1.75, 0.36), lerp(0.3, 1, alert) - 1.0 * bump(t, 1.1, 0.34) - 0.5 * bump(t, 1.42, 0.22)]
+  pose.neck = lerp(pose.neck, 0.36, alert) + 0.012 * Math.sin(t * 2.3)
+  pose.headRoll = 0.28 * (smooth(1.4, 1.75, t) - smooth(2.3, 2.65, t))
+  pose.blink = Math.min(1, bump(t, 0.95, 0.18) + bump(t, 1.95, 0.18) + bump(t, 2.17, 0.16))
   const wag = bump(t, 2.15, 1.0)
   pose.tail = 0.3 * wag
   pose.tailWag = Math.sin((t - 1.65) * TAU * 4.5) * 0.6 * wag
-  pose.squash = 1 + 0.008 * Math.sin(t * 4.2) // respirando
+  if (act === 'pastando') {
+    const chew = 1 - smooth(0.9, 1.3, t)
+    pose.jaw = [0.16 * chew * Math.sin(t * TAU * 2.1), 0.07 * chew * (1 - Math.cos(t * TAU * 2.1))]
+  }
+  if (act === 'chegada') {
+    // sobe devagar, segura no ar, desce rápido
+    const paw = smooth(0.55, 1.05, t) * (1 - smooth(1.36, 1.48, t))
+    pose.front = [mixLeg(pose.front[0], leg(-0.62, 1.25), paw), pose.front[1]]
+    pose.neck -= 0.05 * paw
+  }
   return pose
 }
+
+/** O peito enchendo: ofegante logo depois de pular, calmando em uns dois segundos. */
+const breathing = (since: number) => Math.sin(TAU * (0.75 * since + 1.5 * (1 - Math.exp(-since * 0.9)))) * (0.55 + 0.45 * Math.exp(-since * 0.8))
 
 // ---------- os números ----------
 //
@@ -404,7 +598,7 @@ export const FAWN_ACTS: FawnAct[] = ['chegada', 'pastando', 'sacudida', 'pulinho
 /** Quanto dura cada número e quanto ele fica olhando depois (quem fez mais, olha menos). */
 const ACTS: Record<FawnAct, { seconds: number; look: number }> = {
   chegada: { seconds: 0, look: LOOK_SECONDS },
-  pastando: { seconds: 3.2, look: 1.5 },
+  pastando: { seconds: 3.8, look: 1.6 },
   sacudida: { seconds: 1.6, look: 1.8 },
   pulinho: { seconds: 1.5, look: 1.7 },
 }
@@ -428,24 +622,35 @@ export function actPose(act: FawnAct, t: number): FawnPose {
  * escutando e ele levanta a cabeça de uma vez, já atento.
  */
 export function grazePose(t: number, seconds: number): FawnPose {
-  const down = smooth(0.05, 0.85, t) * (1 - smooth(seconds - 0.55, seconds - 0.05, t))
-  // o corpo arma um tiquinho antes do pescoço: primeiro as patas abrem, depois a cabeça desce
-  const legs = smooth(0, 0.6, t) * (1 - smooth(seconds - 0.45, seconds, t))
+  const down = smooth(0.25, 1.15, t) * (1 - smooth(seconds - 0.65, seconds - 0.05, t))
+  // uma pata de cada vez: levanta, abre e apoia (as duas juntas pareciam escorregar)
+  const step = (from: number, back: number) => ({
+    open: smooth(from, from + 0.3, t) * (1 - smooth(back, back + 0.28, t)),
+    up: bump(t, from + 0.15, 0.3) + bump(t, back + 0.14, 0.28),
+  })
+  const left = step(0.05, seconds - 0.3)
+  const right = step(0.35, seconds - 0.6)
+  const legs = (left.open + right.open) / 2
   const pose = stand()
   const h = RIG.hindRest
-  pose.front = [leg(-0.14 * legs, 0.16 * legs, 0.52 * legs), leg(-0.08 * legs, 0.12 * legs, -0.47 * legs)]
+  pose.front = [
+    leg(-0.3 * left.open - 0.22 * left.up, 0.5 * left.open + 0.5 * left.up, 0.56 * left.open),
+    leg(-0.2 * right.open - 0.22 * right.up, 0.42 * right.open + 0.5 * right.up, -0.52 * right.open),
+  ]
   pose.hind = [leg(h.upper + 0.05 * legs, h.lower - 0.08 * legs, 0.05 * legs), leg(h.upper + 0.05 * legs, h.lower - 0.08 * legs, -0.05 * legs)]
   // dois beliscões: a cabeça puxa a grama (sobe um tico e volta), entre eles a mastigação
-  const tug = bump(t, 1.35, 0.32) + bump(t, 2.1, 0.32)
-  pose.neck = lerp(0.5, 2.75, down) - 0.12 * tug * down
-  pose.headPitch = lerp(0, 1.3, down) - 0.18 * tug * down
-  pose.sway = 0.09 * Math.sin((t - 0.8) * 2.6) * smooth(0.8, 1.2, t) * down
-  pose.headRoll = 0.06 * Math.sin((t - 0.8) * 5.2) * down
+  const tug = bump(t, 1.75, 0.34) + bump(t, 2.55, 0.34)
+  pose.neck = lerp(0.5, 2.62, down) - 0.13 * tug * down
+  pose.headPitch = lerp(0, 1.25, down) - 0.2 * tug * down
+  pose.spine = 0.3 * down
+  pose.sway = 0.08 * Math.sin((t - 1) * 2.4) * smooth(1, 1.5, t) * down
+  pose.headRoll = 0.05 * Math.sin((t - 1) * 4.8) * down
+  const chew = smooth(1.2, 1.5, t)
+  pose.jaw = [0.16 * chew * Math.sin((t - seconds) * TAU * 2.1), 0.07 * chew * (1 - Math.cos((t - seconds) * TAU * 2.1))]
   // uma orelha mexe e vira pra trás (escutando) no meio da refeição
-  pose.ears = [lerp(0.3, 0.05, down) + 0.5 * bump(t, 1.75, 0.25), lerp(0.3, -0.2, down) - 0.45 * bump(t, 2.4, 0.5)]
-  pose.tail = 0.12 * bump(t, 1.7, 1.2)
-  pose.tailWag = Math.sin(t * TAU * 2.6) * 0.3 * bump(t, 1.7, 1.4)
-  pose.squash = 1 + 0.008 * Math.sin(t * 4.2)
+  pose.ears = [lerp(0.3, 0.05, down) + 0.5 * bump(t, 2.1, 0.3), lerp(0.3, -0.2, down) - 0.45 * bump(t, 2.8, 0.55)]
+  pose.tail = 0.12 * bump(t, 2, 1.2)
+  pose.tailWag = Math.sin(t * TAU * 2.6) * 0.3 * bump(t, 2, 1.4)
   return pose
 }
 
@@ -479,6 +684,8 @@ export function shakePose(t: number, seconds: number): FawnPose {
   pose.tail = 0.4 * tail
   pose.tailWag = 1.0 * tail * wave(0.14)
   pose.squash = 1 - 0.02 * brace
+  // o couro é solto: gira mais que o osso e chega atrasado
+  pose.skin = 0.26 * body * wave(0.1)
   // olho fechado enquanto a cabeça sacode, e uma piscada no fim
   pose.blink = Math.min(1, head * 1.3 + bump(t, 1.3, 0.16))
   return pose
@@ -499,8 +706,8 @@ const PRONK = [
   [1.5, 0, 0, 0.38, -0.46, 0.5, 0.3, 0, 1],
 ]
 const PRONK_AIR: [number, number, number][] = [
-  [0.36, 0.63, 0.11],
-  [0.85, 1.07, 0.08],
+  [0.36, 0.63, 0.095],
+  [0.85, 1.07, 0.066],
 ]
 
 function pronkFrame(t: number): FawnPose {
@@ -528,51 +735,57 @@ export function pronkPose(t: number, seconds: number): FawnPose {
   return pose
 }
 
-export const STARTLE_SECONDS = 0.26
+export const STARTLE_SECONDS = 0.34
 
-/** O susto (u de 0 a 1): orelhas duras, rabo sobe, agacha pra arrancar. */
+/** O susto (u de 0 a 1): congela esticado um instante, orelhas duras, rabo sobe, e agacha pra arrancar. */
 export function startlePose(u: number, from: FawnPose = lookPose(LOOK_SECONDS)): FawnPose {
   const crouch = hopPose(0.02, 0)
-  const k = smooth(0, 1, u)
-  const pose = mixPose(from, crouch, 0.8 * k)
-  pose.look = from.look * (1 - smooth(0.15, 0.9, u))
-  pose.ears = [lerp(from.ears[0], 1.25, k), lerp(from.ears[1], 1.25, k)]
-  pose.neck = lerp(from.neck, 0.3, bump(u, 0.35, 0.7)) + 0.25 * smooth(0.6, 1, u)
-  pose.tail = k
-  pose.headRoll = 0
+  const k = smooth(0.3, 1, u)
+  const pose = mixPose(from, crouch, 0.85 * k)
+  const jolt = smooth(0, 0.3, u)
+  pose.look = from.look * (1 - smooth(0.3, 0.95, u))
+  pose.ears = [lerp(from.ears[0], 1.25, jolt), lerp(from.ears[1], 1.25, jolt)]
+  pose.neck = lerp(from.neck, 0.16, bump(u, 0.35, 0.7)) + 0.25 * smooth(0.6, 1, u)
+  pose.tail = lerp(from.tail, 1, smooth(0.1, 0.8, u))
+  pose.headRoll = from.headRoll * (1 - jolt)
   pose.sway = 0
   return pose
 }
 
-const frac = (x: number) => x - Math.floor(x)
-
-/** Uma perna no galope: apoia empurrando pra trás, depois dobra e volta pra frente. */
-function gallopLeg(cycle: number, hind: boolean): LegPose {
-  const psi = frac(cycle)
-  const STANCE = 0.38
-  if (psi < STANCE) {
-    const s = psi / STANCE
-    return hind ? leg(lerp(0.05, 1.05, s), lerp(-0.75, -0.3, s)) : leg(lerp(-0.78, 0.55, s), 0.12)
-  }
-  const w = (psi - STANCE) / (1 - STANCE)
-  const back = smooth(0, 1, w)
-  const fold = Math.sin(Math.PI * w)
-  return hind ? leg(lerp(1.05, 0.05, back), lerp(-0.3, -0.75, back) - 1.05 * fold) : leg(lerp(0.55, -0.78, back), 0.12 + 1.5 * fold)
+/**
+ * Galope de cervo: as de trás pisam uma depois da outra, o corpo estica e voa um instante, as da
+ * frente pisam, a coluna recolhe e ele voa de novo, encolhido. O rabo branco fica em pé.
+ */
+const GALLOP: Gait = {
+  length: 0.66,
+  hind: [
+    { touch: 0, stance: 0.24, reach: 0.1, fold: 0.05, early: 0.95 },
+    { touch: 0.09, stance: 0.24, reach: 0.085, fold: 0.058, early: 0.95 },
+  ],
+  front: [
+    { touch: 0.53, stance: 0.24, reach: 0.082, fold: 0.07, early: 0.85 },
+    { touch: 0.42, stance: 0.24, reach: 0.092, fold: 0.062, early: 0.85 },
+  ],
+  advance: (u) => u,
+  body: (u) => ({
+    y: -0.036 + 0.012 * Math.cos(TAU * (u - 0.88)) + 0.004 * Math.cos(2 * TAU * (u - 0.38)),
+    pitch: 0.085 * Math.sin(TAU * (u - 0.35)),
+    spine: 0.06 + 0.28 * Math.cos(TAU * (u - 0.9)),
+  }),
 }
+
+/** Quanto chão o galope cobre por passada, na ilha: a fuga conta passadas pela distância. */
+export const GALLOP_LENGTH = GALLOP.length * FAWN_SIZE
 
 /** Galope (`cycle` = passadas desde o começo): corpo baixo, pescoço esticado, rabo branco em pé. */
 export function gallopPose(cycle: number): FawnPose {
-  const pose = stand()
-  pose.contact = [0, 0]
-  pose.hind = [gallopLeg(cycle, true), gallopLeg(cycle + 0.08, true)]
-  pose.front = [gallopLeg(cycle + 0.45, false), gallopLeg(cycle + 0.55, false)]
-  pose.pitch = 0.11 * Math.sin(TAU * cycle + 0.5)
-  pose.lift = 0.045 * Math.max(0, Math.sin(TAU * cycle + 2.5))
-  pose.neck = 0.92 + 0.06 * Math.sin(TAU * cycle)
-  pose.headPitch = 0.08
-  pose.ears = [-1, -1]
+  const pose = stride(GALLOP, cycle)
+  // a cabeça compensa o corpo: estica quando ele estica, recolhe quando ele recolhe
+  pose.neck = 0.94 - 0.11 * Math.cos(TAU * (cycle - 0.9))
+  pose.headPitch = 0.06 - 0.05 * Math.sin(TAU * (cycle - 0.35))
+  pose.ears = [-1 + 0.1 * Math.sin(TAU * cycle), -1 + 0.1 * Math.sin(TAU * cycle + 0.6)]
   pose.tail = 1
-  pose.tailWag = 0.25 * Math.sin(TAU * cycle * 2)
+  pose.tailWag = 0.25 * Math.sin(TAU * cycle)
   return pose
 }
 
@@ -580,10 +793,10 @@ export function gallopPose(cycle: number): FawnPose {
 
 /** Espera a cena abrir (e quem está vendo olhar pra ela) antes de ele aparecer. */
 export const WAIT_SECONDS = 1.2
-export const HOP_SECONDS = 0.5
-const STRIDE_SECONDS = 0.3
-const FLEE_SPEED = 2.5
-const FLEE_RAMP = 0.2
+/** Um pulo. Com a altura do hopShapes, ele cai na velocidade de quem tem peso (antes, 3 vezes isso). */
+export const HOP_SECONDS = 0.6
+const FLEE_SPEED = 2.6
+const FLEE_RAMP = 0.3
 
 export type FawnPhase = 'wait' | 'enter' | 'act' | 'look' | 'startle' | 'flee'
 
@@ -658,28 +871,31 @@ export function fawnMoment(t: number, hops: number, show: FawnShow = DEFAULT_SHO
     }
   }
   tau -= enter
+  const breath = breathing(tau)
+  const alive = (pose: FawnPose): FawnPose => ({ ...pose, breath })
 
   const act = actSeconds(show.act)
   // o número começa do agachado em que o último pulo pousou, sem pular pra pose dele
-  if (tau < act) return { ...base, phase: 'act', pose: mixPose(hopPose(1, 0), actPose(show.act, tau), smooth(0, 0.4, tau)) }
+  if (tau < act) return { ...base, phase: 'act', pose: alive(mixPose(hopPose(1, 0), actPose(show.act, tau), smooth(0, 0.4, tau))) }
   tau -= act
 
   // o olhar emenda na pose em que o número terminou, pra cabeça não dar um pulo
   const after = act > 0 ? actPose(show.act, act) : hopPose(1, 0)
   const look = lookSeconds(show.act)
-  if (tau < look) return { ...base, phase: 'look', pose: lookPose(tau, after) }
+  if (tau < look) return { ...base, phase: 'look', pose: alive(lookPose(tau, after, show.act)) }
   tau -= look
 
-  const looking = lookPose(look, after)
+  const looking = lookPose(look, after, show.act)
   if (tau < STARTLE_SECONDS) {
     const u = tau / STARTLE_SECONDS
-    return { ...base, phase: 'startle', pose: startlePose(u, looking), startle: u }
+    return { ...base, phase: 'startle', pose: alive(startlePose(u, looking)), startle: u }
   }
   tau -= STARTLE_SECONDS
   // arranca: a velocidade sobe em FLEE_RAMP segundos e depois fica constante
   const fled = tau < FLEE_RAMP ? (FLEE_SPEED * tau * tau) / (2 * FLEE_RAMP) : FLEE_SPEED * (tau - FLEE_RAMP / 2)
-  const gallop = gallopPose(0.3 + tau / STRIDE_SECONDS)
-  return { ...base, phase: 'flee', pose: mixPose(startlePose(1, looking), gallop, smooth(0, 0.14, tau)), startle: 1, fled }
+  // a perna gira pelo chão que passou, não pelo relógio: arrancando devagar o casco não patina
+  const gallop = gallopPose(0.06 + fled / GALLOP_LENGTH)
+  return { ...base, phase: 'flee', pose: mixPose(startlePose(1, looking), gallop, smooth(0, 0.18, tau)), startle: 1, fled }
 }
 
 // ---------- por onde ele anda ----------
@@ -743,6 +959,8 @@ export function planFawn(tree: Vec2, toCamera: Vec2, radius: number, obstacles: 
     // até onde dá pra ir nessa direção sem sair da ilha
     let length = 2.1
     while (length > 0.6 && Math.hypot(stop.x + dir.x * length, stop.z + dir.z * length) > radius * 0.88) length -= 0.1
+    // em pulos inteiros: com o pulo do tamanho certo, o casco apoiado não escorrega
+    if (length >= 2 * HOP_LENGTH) length = Math.floor(length / HOP_LENGTH + 1e-6) * HOP_LENGTH
     const start = { x: stop.x + dir.x * length, z: stop.z + dir.z * length }
     const clear = [tree, ...obstacles].reduce((min, o) => Math.min(min, segmentDistance(o, start, stop)), 9)
     const score = Math.min(clear, 0.45) + length * 0.3 - Math.abs(turn) * 0.1
@@ -755,7 +973,7 @@ export function planFawn(tree: Vec2, toCamera: Vec2, radius: number, obstacles: 
   return {
     start: entry.start,
     stop,
-    hops: clamp(Math.round(entry.length / 0.5), 2, 5),
+    hops: clamp(Math.round(entry.length / HOP_LENGTH), 2, 5),
     enterHeading,
     stopHeading,
     toCamera,
