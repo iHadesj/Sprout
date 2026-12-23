@@ -1436,8 +1436,10 @@ natal tinha chifre de garfo, e o "E + F" era marrom sobre marrom, ilegível de l
     bate no chão; no susto congela esticado antes de arrancar.
   - `Drag` (`Fawn.tsx`): molas em orelhas, ponta do rabo e guizo; na fuga ele se deita na curva.
 - [x] 3. Versão de natal (2026-12-23): galhada em curva com seis galhos por lado (um lado não é o
-  espelho exato do outro), nariz redondo com brilho próprio (material `nose`), gola de pelo de
-  inverno, coleira com debrum dourado e guizos, e um guizo grande que balança.
+  espelho exato do outro), nariz redondo com brilho próprio (material `nose`), coleira com
+  debrum dourado e guizos, e um guizo grande que balança.
+  - A gola de pelo branco que cobria o peito saiu a pedido (2026-12-23, `fawnGeometry.ts`): o peito
+    da rena é o mesmo do cervo. Não recolocar.
 - [x] 4. Entalhe (2026-12-23). `carving.ts` (reescrito): coração de casca tirada, madeira clara com
   veios e as letras em corte fundo. Um campo de alturas gera a cor e o normal map, então quem
   acende e sombreia o corte é o sol da cena. Sem canvas (`DataTexture`), dá pra testar. A faixa do

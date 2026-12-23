@@ -593,56 +593,7 @@ function tail(): MeshBuilder {
   return b
 }
 
-/** Tufos de pelo virados pra baixo, em volta do pescoço ou do peito. */
-function tufts(b: MeshBuilder, rows: { row: number; from: number; to: number; count: number; length: number }[], seed: string, colors: Color[]) {
-  const random = rng(hashString(seed))
-  for (const { row, from, to, count, length } of rows) {
-    const i = Math.floor(row)
-    const [y, z, angle] = TRUNK[i].map((v, n) => lerp(v, TRUNK[Math.min(i + 1, TRUNK.length - 1)][n], row - i))
-    const center = new Vector3(0, y, z)
-    const v = new Vector3(0, Math.sin(angle), -Math.cos(angle))
-    const down = new Vector3(0, -Math.cos(angle), -Math.sin(angle)).lerp(new Vector3(0, -1, 0), 0.5).normalize()
-    for (let k = 0; k < count; k++) {
-      const a = lerp(from, to, (k + 0.5) / count) + (random() - 0.5) * 0.12
-      const dir = new Vector3(Math.sin(a), 0, 0).addScaledVector(v, Math.cos(a))
-      const across = new Vector3().crossVectors(dir, down).normalize()
-      const root = cast(BODY, center, dir, 0.075)
-      const long = length * (0.8 + random() * 0.4)
-      const wide = long * 0.27
-      const mid = root.clone().addScaledVector(down, long * 0.45).addScaledVector(dir, long * 0.24)
-      const tip = root.clone().addScaledVector(down, long).addScaledVector(dir, long * 0.16).addScaledVector(across, (random() - 0.5) * long * 0.3)
-      const color = ramp(colors, random())
-      const light = color.clone().lerp(WHITE, 0.4)
-      const [l, r] = [mid.clone().addScaledVector(across, wide), mid.clone().addScaledVector(across, -wide)]
-      const [bl, br] = [root.clone().addScaledVector(across, wide * 0.8).addScaledVector(dir, -0.002), root.clone().addScaledVector(across, -wide * 0.8).addScaledVector(dir, -0.002)]
-      const ridge = mid.clone().addScaledVector(dir, long * 0.1)
-      for (const [p0, p1] of [[bl, l], [l, tip], [tip, r], [r, br], [br, bl]]) b.triangle(p0, p1, ridge, color, p1 === tip || p0 === tip ? light : color, color)
-    }
-  }
-}
-
 // ---------- natal ----------
-
-/** Gola de inverno: a juba clara que rena cria no frio, do meio do pescoço até o peito. */
-function winterRuff(): MeshBuilder {
-  const b = new MeshBuilder(rng(29), 0.025)
-  const wide = { from: Math.PI * 0.42, to: Math.PI * 1.58 }
-  tufts(
-    b,
-    [
-      { row: 11.6, ...wide, count: 17, length: 0.036 },
-      { row: 12.4, ...wide, count: 18, length: 0.04 },
-      { row: 13.2, ...wide, count: 18, length: 0.042 },
-      { row: 14, ...wide, count: 17, length: 0.042 },
-      { row: 14.9, ...wide, count: 16, length: 0.038 },
-      { row: 15.6, ...wide, count: 15, length: 0.032 },
-      { row: 16.3, ...wide, count: 14, length: 0.026 },
-    ],
-    'rena:gola',
-    hex('#e3cda8', '#f6e8cb', '#fffaf0'),
-  )
-  return b
-}
 
 /** Chifre de rena: a haste sai pra trás, abre e volta pra frente, com os galhos nascendo dela. */
 function antlers(): MeshBuilder {
@@ -668,7 +619,7 @@ function antlers(): MeshBuilder {
   return b
 }
 
-/** Coleira de couro vermelho com debrum dourado, por cima da gola, seguindo a volta do pescoço. */
+/** Coleira de couro vermelho com debrum dourado, seguindo a volta do pescoço. */
 const COLLAR = { y: 0.318, z: 0.147, angle: 0.42 }
 function collar(): MeshBuilder {
   const b = new MeshBuilder(rng(37), 0.03)
@@ -767,7 +718,6 @@ export function fawnGeometry(festive = false): FawnGeometry {
   ]
   if (festive) {
     parts.push(
-      { mesh: winterRuff(), weights: bodyWeights },
       { mesh: collar(), weights: bodyWeights },
       { mesh: antlers(), at: 'head', weights: only('head') },
       { mesh: bell(), at: 'bell', weights: only('bell') },
